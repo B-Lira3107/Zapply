@@ -1,0 +1,2186 @@
+/* ==========================================================================
+   WHATSAPP DARK PREMIUM LOGIC SYSTEM - ZAPSERVIÇOS
+   ========================================================================== */
+
+// 1. GRADIENTS & CATEGORIES DICTIONARIES
+const CARD_GRADIENTS = {
+    sunset: 'var(--grad-sunset)',
+    midnight: 'var(--grad-midnight)',
+    'neon-mint': 'var(--grad-neon-mint)',
+    'rose-gold': 'var(--grad-rose-gold)',
+    cosmic: 'var(--grad-cosmic)',
+    solar: 'var(--grad-solar)',
+    jade: 'var(--grad-jade)',
+    candy: 'var(--grad-candy)'
+};
+
+const EMOTICONS = ['💼', '💻', '🎨', '🔧', '📚', '✍️', '🚀', '💡', '🧠', '⚙️', '🔨', '🏠', '📈', '📣', '🤝'];
+
+const CATEGORY_MAP = {
+    tecnologia: 'Desenvolvimento & TI',
+    design: 'Design & Multimídia',
+    assistencia: 'Assistência & Reparos',
+    aulas: 'Aulas & Consultoria',
+    redacao: 'Redação & Marketing'
+};
+
+const RANDOM_NICKNAMES = [
+    'Thiago (Dev FullStack)', 'Mariana (UI/UX Designer)', 'Carlos (Técnico de Redes)', 'Dr. Roberto (Consultor)',
+    'Juliana (Analista de SEO)', 'Bruna (Copywriter)', 'Felipe (Editor de Vídeo)', 'Clara (Gestora de Tráfego)',
+    'Ricardo (Eletricista Premium)', 'Pedro (Tradutor Bilingue)', 'Paula (Assessora de Negócios)', 'Sofia (Social Media)'
+];
+
+// Helper for crash-proof CDN icons loading
+const safeCreateIcons = () => {
+    try {
+        if (typeof lucide !== 'undefined') {
+            lucide.createIcons();
+        } else {
+            console.warn('Lucide CDN is not loaded. Icons will fall back.');
+        }
+    } catch (e) {
+        console.warn('Failed to initialize Lucide icons', e);
+    }
+};
+
+// ==========================================================================
+// 🚫 FILTRO DE CONTEÚDO (PALAVRÕES E TERMOS IMPRÓPRIOS EM PORTUGUÊS)
+// ==========================================================================
+const ContentFilter = {
+    // Lista abrangente de palavrões comuns em português para moderação
+    badWords: [
+        'porra', 'caralho', 'puta', 'puto', 'foder', 'foda', 'merda', 'bosta', 
+        'viado', 'fdp', 'pqp', 'filho da puta', 'arrombado', 'otario', 'otário', 
+        'cuzao', 'cuzão', 'cacete', 'bicha', 'cu', 'imbecil', 'idiota', 'retardado'
+    ],
+    
+    /**
+     * Sanitiza o texto fornecido substituindo palavrões por asteriscos.
+     * Exemplo: "caralho" -> "c*****o", "puta" -> "p**a"
+     * Retorna { text: string, hasProfanity: boolean }
+     */
+    sanitize(text) {
+        if (!text || typeof text !== 'string') return { text, hasProfanity: false };
+        
+        let hasProfanity = false;
+        let sanitizedText = text;
+        
+        this.badWords.forEach(word => {
+            // Normaliza para ignorar acentos e maiúsculas
+            const normalizedWord = word.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            
+            // Regex que casa com a palavra isolada ou variações
+            const regex = new RegExp(`\\b${word}\\b|\\b${normalizedWord}\\b`, 'gi');
+            
+            if (regex.test(sanitizedText)) {
+                hasProfanity = true;
+                sanitizedText = sanitizedText.replace(regex, (match) => {
+                    if (match.length <= 2) return '*'.repeat(match.length);
+                    // Censura as letras internas, mantendo apenas a primeira e última
+                    return match[0] + '*'.repeat(match.length - 2) + match[match.length - 1];
+                });
+            }
+        });
+        
+        return { text: sanitizedText, hasProfanity };
+    }
+};
+
+// 2. WHATSAPP STYLE AUDIO SYNTH (Web Audio API)
+const AudioSynth = {
+    ctx: null,
+
+    init() {
+        if (!this.ctx) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    },
+
+    play(type) {
+        if (!state.soundEnabled) return;
+        this.init();
+        
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+
+        const now = this.ctx.currentTime;
+        
+        try {
+            switch(type) {
+                case 'pop': // Quiet hover/pop
+                    this.triggerTone(550, 'sine', 0.05, now, 0.04);
+                    break;
+                case 'click': // Sharp key press
+                    this.triggerTone(700, 'triangle', 0.03, now, 0.03);
+                    break;
+                case 'send': // WhatsApp Sent - Beautiful dual upward ping
+                    this.triggerTone(880, 'sine', 0.06, now, 0.06); // A5
+                    this.triggerTone(1046.50, 'sine', 0.08, now + 0.05, 0.12); // C6
+                    break;
+                case 'receive': // WhatsApp Received - Classic double ring chime
+                    this.triggerTone(1046.50, 'sine', 0.05, now, 0.07); // C6
+                    this.triggerTone(783.99, 'sine', 0.05, now + 0.08, 0.15); // G5
+                    break;
+                case 'react': // Cute bubble pop for emoji reaction
+                    this.triggerTone(440, 'sine', 0.06, now, 0.04);
+                    this.triggerTone(587.33, 'sine', 0.08, now + 0.04, 0.06);
+                    break;
+                case 'report': // Falling drop warning sound
+                    this.triggerSlidingTone(280, 140, 'sine', 0.1, now, 0.25);
+                    break;
+                case 'comment': // Pleasant high bubble pop
+                    this.triggerTone(660, 'sine', 0.05, now, 0.05);
+                    break;
+                case 'welcome': // Upward arpeggio triumph sound
+                    this.triggerTone(523.25, 'sine', 0.04, now, 0.12); // C5
+                    this.triggerTone(659.25, 'sine', 0.04, now + 0.08, 0.12); // E5
+                    this.triggerTone(783.99, 'sine', 0.04, now + 0.16, 0.12); // G5
+                    this.triggerTone(1046.50, 'sine', 0.05, now + 0.24, 0.3); // C6
+                    break;
+            }
+        } catch (e) {
+            console.warn('Audio synthesis failed', e);
+        }
+    },
+
+    triggerTone(freq, type, volume, startTime, duration) {
+        const osc = this.ctx.createOscillator();
+        const gainNode = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+        
+        gainNode.gain.setValueAtTime(volume, startTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(gainNode);
+        gainNode.connect(this.ctx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration);
+    },
+
+    triggerSlidingTone(startFreq, endFreq, type, volume, startTime, duration) {
+        const osc = this.ctx.createOscillator();
+        const gainNode = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, startTime);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+
+        gainNode.gain.setValueAtTime(volume, startTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(gainNode);
+        gainNode.connect(this.ctx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration);
+    }
+};
+
+// 3. SEED CONVERSATION DATA
+const SEED_MESSAGES = [
+    {
+        id: 'seed-1',
+        text: 'Olá pessoal! Sou desenvolvedor web com mais de 5 anos de experiência em React, Node.js e e-commerce Shopify. Estou disponível para novos projetos de sites institucionais, landing pages de alta conversão ou integrações de APIs fiscais! Entre em contato para orçamentos rápidos. #DevWeb #React #Freelancer 💻',
+        category: 'tecnologia',
+        emoji: '💻',
+        nickname: 'Thiago (Dev FullStack)',
+        nicknameColor: '#6366f1',
+        gradient: 'none',
+        timestamp: Date.now() - 3600000 * 5, // 5h ago
+        likes: 12,
+        userLiked: false,
+        reactions: { '👍': 8, '❤️': 4 },
+        userReactions: {},
+        isSelf: false,
+        comments: [
+            { id: 'c1', author: 'Anônimo', text: 'O Thiago desenvolveu nossa loja virtual e foi super atencioso nos prazos, super recomendo!', timestamp: Date.now() - 3600000 * 4.5 }
+        ]
+    },
+    {
+        id: 'seed-2',
+        text: 'Preciso de uma agência ou designer freelance para criar a identidade visual completa de uma nova marca de café gourmet (logo, paleta de cores, tipografia e embalagens de alta qualidade). Quem tiver interesse, por favor me envie portfólio no privado ou comente aqui! #VagaDesign #MarcaGourmet #Figma 🎨',
+        category: 'design',
+        emoji: '🎨',
+        nickname: 'Mariana (UI/UX Designer)',
+        nicknameColor: '#ec4899',
+        gradient: 'none',
+        timestamp: Date.now() - 3600000 * 4,
+        likes: 35,
+        userLiked: false,
+        reactions: { '❤️': 25, '🙏': 10 },
+        userReactions: {},
+        isSelf: false,
+        comments: [
+            { id: 'c2', author: 'Anônimo', text: 'Olá Mariana, tenho grande portfólio de embalagens de luxo! Vou te enviar no privado.', timestamp: Date.now() - 3600000 * 3.5 }
+        ]
+    },
+    {
+        id: 'seed-3',
+        text: 'Ofereço suporte técnico presencial e remoto para empresas e residências: instalação de servidores, redes cabeadas e Wi-Fi de alta performance, configuração de roteadores comerciais e limpeza/manutenção preventiva de notebooks e computadores gamer. Atendimento rápido! #SuporteTI #Redes #ConsertoPC 🔧',
+        category: 'assistencia',
+        emoji: '🔧',
+        nickname: 'Carlos (Técnico de Redes)',
+        nicknameColor: '#10b981',
+        gradient: 'none',
+        timestamp: Date.now() - 3600000 * 3,
+        likes: 18,
+        userLiked: false,
+        reactions: { '👍': 15, '🙏': 5 },
+        userReactions: {},
+        isSelf: false,
+        comments: [
+            { id: 'c3', author: 'Anônimo', text: 'Excelente profissional, resolveu o problema do sinal Wi-Fi no nosso escritório em poucas horas.', timestamp: Date.now() - 3600000 * 2.5 }
+        ]
+    },
+    {
+        id: 'seed-4',
+        text: 'Ofereço consultoria em Marketing Digital, criação de campanhas de tráfego pago (Google Ads e Meta Ads) e automação de e-mails para negócios locais! Ajudo sua empresa a duplicar as vendas através de posicionamento online. Primeira consultoria de diagnóstico 100% gratuita. #TráfegoPago #Negócios #Consultoria 📈',
+        category: 'aulas',
+        emoji: '📚',
+        nickname: 'Você',
+        nicknameColor: 'var(--wa-green)',
+        gradient: 'jade', // Sent with a beautiful custom gradient bubble
+        timestamp: Date.now() - 3600000 * 2,
+        likes: 42,
+        userLiked: false,
+        reactions: { '❤️': 20, '👍': 18 },
+        userReactions: {},
+        isSelf: true, // Rendered on the RIGHT!
+        comments: []
+    },
+    {
+        id: 'seed-5',
+        text: 'Disponível para redação de artigos com otimização SEO, roteiros de alta retenção para Reels/TikTok, posts semanais para redes sociais e emails persuasivos (copywriting). Pacotes mensais especiais para agências e marcas locais! #Copywriter #MarketingDeConteudo #SocialMedia ✍️',
+        category: 'redacao',
+        emoji: '✍️',
+        nickname: 'Bruna (Copywriter)',
+        nicknameColor: '#8b5cf6',
+        gradient: 'none',
+        timestamp: Date.now() - 3600000 * 1,
+        likes: 22,
+        userLiked: false,
+        reactions: { '👍': 15, '🚀': 4 },
+        userReactions: {},
+        isSelf: false,
+        comments: [
+            { id: 'c4', author: 'Anônimo', text: 'A Bruna escreve muito bem! Os leads da nossa empresa aumentaram muito após a implementação das copys dela.', timestamp: Date.now() - 3600000 * 0.8 }
+        ]
+    },
+    {
+        id: 'seed-6',
+        text: 'Preciso com urgência de um eletricista qualificado para realizar o diagnóstico e fiação elétrica de uma nova sala de reuniões comercial na Av. Paulista amanhã de manhã. Emissão de nota fiscal de serviço é obrigatória! #Eletricista #ServiçoUrgente #Reforma 🛠️',
+        category: 'assistencia',
+        emoji: '🔧',
+        nickname: 'Você',
+        nicknameColor: 'var(--wa-green)',
+        gradient: 'rose-gold',
+        timestamp: Date.now() - 3600000 * 0.5, // 30 mins ago
+        likes: 64,
+        userLiked: false,
+        reactions: { '👍': 45, '🚀': 19 },
+        userReactions: {},
+        isSelf: true, // RIGHT bubble!
+        comments: [
+            { id: 'c5', author: 'Anônimo', text: 'Eu posso realizar esse serviço para você amanhã de manhã! Sou credenciado e emito nota fiscal MEI.', timestamp: Date.now() - 3600000 * 0.2 }
+        ]
+    }
+];
+
+const SIMULATED_POOL = [
+    { text: "Olá! Procuro programador freelancer com urgência para corrigir um bug de integração no gateway de pagamento do WooCommerce. Trabalho rápido e bem remunerado! #DevWeb #WooCommerce #Vaga 💻", category: "tecnologia", emoji: "💻" },
+    { text: "Olá freelancers! Procuro editor de vídeo profissional para canal de YouTube sobre tecnologia e finanças. Cerca de 2 vídeos por semana, edição dinâmica com cortes, memes e trilha. Mandem propostas! #EdicaoVideo #Vaga #Creative 🎨", category: "design", emoji: "🎨" },
+    { text: "Ofereço serviços profissionais de formatação de computadores, instalação de SSDs, remoção de vírus e montagem completa de computadores desktop e gamer a domicílio. Garantia de 3 meses. #AssistenciaTecnica #PCGamer 🔧", category: "assistencia", emoji: "🔧" },
+    { text: "Dou aulas particulares e consultoria focada em conversação em Inglês e Espanhol para negócios e entrevistas de emprego. Horários flexíveis via Zoom! #ConsultoriaIdiomas #AulasNegocios 📚", category: "aulas", emoji: "📚" },
+    { text: "Olá! Disponível para criar e gerenciar campanhas de tráfego pago no Facebook, Instagram e Google Ads para lojas virtuais e negócios locais (restaurantes, clínicas, etc.). Foco em retorno de investimento! #TrafegoPago #Vendas ✍️", category: "redacao", emoji: "✍️" }
+];
+
+// 4. CHAT STATE
+let state = {
+    messages: [],
+    activeCategory: 'all', // 'all', 'confissao', etc.
+    globalSearch: '',
+    chatSearch: '',
+    soundEnabled: true,
+    reportedIds: [],
+    selectedMessageId: null, // If set, displays comments for this message in right panel
+    isRightPanelOpen: false,
+    currentUser: null, // Needs mapping from 'zap_current_user' localStorage
+    academicSyncStatus: false,
+    academicRA: ''
+};
+
+// 5. CACHED DOM ELEMENTS
+const DOM = {
+    appLayout: document.querySelector('.app-layout'),
+    chatsListContainer: document.getElementById('chats-list-container'),
+    chatWindowPanel: document.getElementById('chat-window-panel'),
+    sidebarPanel: document.getElementById('sidebar-panel'),
+    messagesContainer: document.getElementById('chat-messages-container'),
+    chatEmptyState: document.getElementById('chat-empty-state'),
+    
+    // Inputs & Toggles
+    globalSearch: document.getElementById('global-search'),
+    clearGlobalSearch: document.getElementById('clear-global-search'),
+    sidebarStatsBtn: document.getElementById('sidebar-stats-btn'),
+    sidebarSoundBtn: document.getElementById('sidebar-sound-btn'),
+    globalSoundIcon: document.getElementById('global-sound-icon'),
+    mobileBackBtn: document.getElementById('mobile-back-btn'),
+    
+    // Header Info
+    activeChatAvatar: document.getElementById('active-chat-avatar'),
+    activeChatTitle: document.getElementById('active-chat-title'),
+    activeChatStatus: document.getElementById('active-chat-status'),
+    chatSearchBtn: document.getElementById('chat-search-btn'),
+    chatInfoBtn: document.getElementById('chat-info-btn'),
+    
+    // Inline Chat Search
+    chatSearchBar: document.getElementById('chat-search-bar'),
+    chatSearchInput: document.getElementById('chat-search-input'),
+    closeChatSearch: document.getElementById('close-chat-search'),
+    
+    // Chat input bar
+    chatMessageInput: document.getElementById('chat-message-input'),
+    chatCharCounter: document.getElementById('chat-char-counter'),
+    inputEmojiBtn: document.getElementById('input-emoji-btn'),
+    inputActiveEmoji: document.getElementById('input-active-emoji'),
+    inputStyleBtn: document.getElementById('input-style-btn'),
+    sendMessageBtn: document.getElementById('send-message-btn'),
+    typingIndicator: document.getElementById('typing-indicator'),
+    
+    // Popovers
+    emojiPickerPopover: document.getElementById('emoji-picker-popover'),
+    emojiPickerGrid: document.getElementById('emoji-picker-grid'),
+    stylePickerPopover: document.getElementById('style-picker-popover'),
+    stylePickerGrid: document.getElementById('style-picker-grid'),
+    
+    // Right panel
+    rightInfoPanel: document.getElementById('right-info-panel'),
+    rightPanelTitle: document.getElementById('right-panel-title'),
+    closeRightPanelBtn: document.getElementById('close-right-panel-btn'),
+    rightPanelContent: document.getElementById('right-panel-content'),
+    
+    // Toast Container
+    toastContainer: document.getElementById('toast-container'),
+
+    // Gateway & Authentication Elements
+    gatewayPortal: document.getElementById('gateway-portal'),
+    welcomeScreen: document.getElementById('welcome-screen'),
+    formProfessionalCard: document.getElementById('form-professional-card'),
+    formClientCard: document.getElementById('form-client-card'),
+    formLoginCard: document.getElementById('form-login-card'),
+    registerProForm: document.getElementById('register-pro-form'),
+    registerCliForm: document.getElementById('register-cli-form'),
+    sessionLoginForm: document.getElementById('session-login-form'),
+    proEmojiPicker: document.getElementById('pro-emoji-picker'),
+    cliEmojiPicker: document.getElementById('cli-emoji-picker'),
+    sidebarUserName: document.getElementById('sidebar-user-name'),
+    sidebarUserRole: document.getElementById('sidebar-user-role'),
+    sidebarUserAvatar: document.getElementById('sidebar-user-avatar'),
+    sidebarLogoutBtn: document.getElementById('sidebar-logout-btn'),
+    mainChatLayout: document.getElementById('main-chat-layout'),
+    loginPassword: document.getElementById('login-password'),
+    loginUserAvatar: document.getElementById('login-user-avatar'),
+    loginWelcomeTitle: document.getElementById('login-welcome-title'),
+    linkRegisterNew: document.getElementById('link-register-new')
+};
+
+// 6. POPULATION AND SELECTION CONTROLLERS
+let currentSelectedEmoji = '🤫';
+let currentSelectedGradient = 'none';
+
+// Form registration Emoji state variables
+let selectedProEmoji = '💼';
+let selectedCliEmoji = '🤝';
+
+function initializePopovers() {
+    // A. Populating Emoji Picker
+    DOM.emojiPickerGrid.innerHTML = '';
+    EMOTICONS.forEach(emoji => {
+        const btn = document.createElement('span');
+        btn.className = `emoji-select-btn ${emoji === currentSelectedEmoji ? 'active' : ''}`;
+        btn.textContent = emoji;
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.querySelectorAll('.emoji-select-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            currentSelectedEmoji = emoji;
+            DOM.inputActiveEmoji.textContent = emoji;
+            DOM.emojiPickerPopover.classList.add('hidden');
+            AudioSynth.play('pop');
+        });
+        DOM.emojiPickerGrid.appendChild(btn);
+    });
+
+    // B. Populating Gradient Style Picker
+    DOM.stylePickerGrid.innerHTML = '';
+    
+    // Add "None/Default" option first
+    const noneBtn = document.createElement('div');
+    noneBtn.className = `style-select-btn grad-none ${currentSelectedGradient === 'none' ? 'active' : ''}`;
+    noneBtn.innerHTML = '<i data-lucide="slash"></i>';
+    noneBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSelectedGradient('none', noneBtn);
+    });
+    DOM.stylePickerGrid.appendChild(noneBtn);
+
+    // Add other gradients
+    Object.keys(CARD_GRADIENTS).forEach(gradKey => {
+        const btn = document.createElement('div');
+        btn.className = `style-select-btn grad-${gradKey} ${gradKey === currentSelectedGradient ? 'active' : ''}`;
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setSelectedGradient(gradKey, btn);
+        });
+        DOM.stylePickerGrid.appendChild(btn);
+    });
+    
+    safeCreateIcons();
+}
+
+function setSelectedGradient(gradKey, element) {
+    document.querySelectorAll('.style-select-btn').forEach(b => b.classList.remove('active'));
+    element.classList.add('active');
+    currentSelectedGradient = gradKey;
+    DOM.stylePickerPopover.classList.add('hidden');
+    AudioSynth.play('pop');
+    
+    // Glow/highlight the style toggle button if a gradient is selected
+    if (gradKey !== 'none') {
+        DOM.inputStyleBtn.style.color = 'var(--wa-green)';
+        DOM.inputStyleBtn.style.textShadow = '0 0 8px rgba(0, 168, 132, 0.4)';
+    } else {
+        DOM.inputStyleBtn.style.color = '';
+        DOM.inputStyleBtn.style.textShadow = '';
+    }
+}
+
+// Close popovers clicking outside
+document.addEventListener('click', () => {
+    DOM.emojiPickerPopover.classList.add('hidden');
+    DOM.stylePickerPopover.classList.add('hidden');
+    document.querySelectorAll('.wa-reactions-popover.visible').forEach(p => p.classList.remove('visible'));
+});
+
+// Avoid closing when clicking inside popovers
+DOM.emojiPickerPopover.addEventListener('click', (e) => e.stopPropagation());
+DOM.stylePickerPopover.addEventListener('click', (e) => e.stopPropagation());
+
+// Toggle Popovers
+DOM.inputEmojiBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    DOM.stylePickerPopover.classList.add('hidden');
+    DOM.emojiPickerPopover.classList.toggle('hidden');
+    AudioSynth.play('pop');
+});
+
+DOM.inputStyleBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    DOM.emojiPickerPopover.classList.add('hidden');
+    DOM.stylePickerPopover.classList.toggle('hidden');
+    AudioSynth.play('pop');
+});
+
+// 7. TIME FORMATTING HELPER
+function formatBubbleTime(timestamp) {
+    const date = new Date(timestamp);
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+}
+
+function formatFullDateHeader(timestamp) {
+    const msgDate = new Date(timestamp);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    
+    if (msgDate.toDateString() === today.toDateString()) {
+        return 'Hoje';
+    } else if (msgDate.toDateString() === yesterday.toDateString()) {
+        return 'Ontem';
+    } else {
+        const options = { day: 'numeric', month: 'long', year: 'numeric' };
+        return msgDate.toLocaleDateString('pt-BR', options);
+    }
+}
+
+function escapeHTML(str) {
+    return str.replace(/[&<>'"]/g, 
+        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+    );
+}
+
+function formatHashtags(text) {
+    return text.replace(/(#[a-zA-Z0-9áéíóúÁÉÍÓÚâêîôûÂÊÎÔÛãõÃÕçÇ_-]+)/g, '<span class="hashtag-link">$1</span>');
+}
+// Nessa parte tem onde armazena as mensagens dos usuarios?????
+// 8. STORAGE LOGICS
+const Storage = {
+    load() {
+        const rawMessages = localStorage.getItem('zap_messages');
+        const rawSound = localStorage.getItem('zap_sound_enabled');
+        const rawReported = localStorage.getItem('zap_reported_ids');
+        const rawUser = localStorage.getItem('zap_current_user');
+        const rawAcademicSync = localStorage.getItem('zap_academic_sync');
+        const rawAcademicRA = localStorage.getItem('zap_academic_ra');
+        
+        if (rawSound !== null) {
+            state.soundEnabled = rawSound === 'true';
+        }
+        
+        if (rawReported !== null) {
+            state.reportedIds = JSON.parse(rawReported);
+        }
+
+        if (rawUser !== null) {
+            state.currentUser = JSON.parse(rawUser);
+        } else {
+            state.currentUser = null;
+        }
+
+        if (rawAcademicSync !== null) {
+            state.academicSyncStatus = rawAcademicSync === 'true';
+        }
+        if (rawAcademicRA !== null) {
+            state.academicRA = rawAcademicRA;
+        }
+
+        if (rawMessages) {
+            state.messages = JSON.parse(rawMessages);
+        } else {
+            state.messages = SEED_MESSAGES;
+            this.save();
+        }
+    },
+// Onde fica armazenado as mensagens?
+    save() {
+        localStorage.setItem('zap_messages', JSON.stringify(state.messages));
+        localStorage.setItem('zap_sound_enabled', state.soundEnabled.toString());
+        localStorage.setItem('zap_reported_ids', JSON.stringify(state.reportedIds));
+        localStorage.setItem('zap_academic_sync', state.academicSyncStatus.toString());
+        localStorage.setItem('zap_academic_ra', state.academicRA || '');
+        if (state.currentUser) {
+            localStorage.setItem('zap_current_user', JSON.stringify(state.currentUser));
+        } else {
+            localStorage.removeItem('zap_current_user');
+        }
+    }
+};
+
+// 9. TOAST MANAGER
+function showToast(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    
+    let iconName = 'check-circle';
+    if (type === 'danger') iconName = 'alert-triangle';
+    if (type === 'info') iconName = 'info';
+    
+    toast.innerHTML = `
+        <i data-lucide="${iconName}"></i>
+        <div class="toast-message">${message}</div>
+    `;
+    
+    DOM.toastContainer.appendChild(toast);
+    safeCreateIcons();
+    
+    setTimeout(() => {
+        toast.classList.add('removing');
+        toast.addEventListener('animationend', () => {
+            toast.remove();
+        });
+    }, 3500);
+}
+
+// 10. RENDERING LISTS AND INTERACTIVE CHAT WINDOWS
+function renderSidebarChats() {
+    const visible = state.messages.filter(m => !state.reportedIds.includes(m.id));
+    
+    // Helper to extract last message info for category
+    const getCatInfo = (catKey) => {
+        const msgs = catKey === 'all' ? visible : visible.filter(m => m.category === catKey);
+        
+        const count = msgs.length;
+        
+        // Update badges
+        const badge = document.getElementById(`badge-${catKey}`);
+        if (badge) {
+            badge.textContent = count;
+            badge.classList.toggle('zero', count === 0);
+        }
+
+        // Update previews and timestamps
+        const timeField = document.getElementById(`chat-time-${catKey}`);
+        const previewField = document.getElementById(`preview-${catKey}`);
+        
+        if (msgs.length > 0) {
+            // Sort by time to find last
+            const sorted = [...msgs].sort((a, b) => b.timestamp - a.timestamp);
+            const last = sorted[0];
+            
+            if (timeField) timeField.textContent = formatBubbleTime(last.timestamp);
+            if (previewField) {
+                const authorPrefix = last.isSelf ? 'Você: ' : `${last.nickname}: `;
+                previewField.textContent = authorPrefix + last.text;
+            }
+        } else {
+            if (timeField) timeField.textContent = '--:--';
+            if (previewField) previewField.textContent = 'Nenhuma mensagem.';
+        }
+    };
+
+    getCatInfo('all');
+    getCatInfo('tecnologia');
+    getCatInfo('design');
+    getCatInfo('assistencia');
+    getCatInfo('aulas');
+    getCatInfo('redacao');
+}
+
+function renderChatWindow() {
+    DOM.chatEmptyState.classList.add('hidden');
+    
+    // 1. Gather visible messages for current filter
+    let visible = state.messages.filter(m => !state.reportedIds.includes(m.id));
+    
+    if (state.activeCategory !== 'all') {
+        visible = visible.filter(m => m.category === state.activeCategory);
+    }
+    
+    // 2. Global search sidebar filtering
+    if (state.globalSearch.trim() !== '') {
+        const q = state.globalSearch.toLowerCase().trim();
+        visible = visible.filter(m => 
+            m.text.toLowerCase().includes(q) || 
+            CATEGORY_MAP[m.category].toLowerCase().includes(q) ||
+            m.nickname.toLowerCase().includes(q)
+        );
+    }
+
+    // 3. Chat internal search filtering
+    if (state.chatSearch.trim() !== '') {
+        const q = state.chatSearch.toLowerCase().trim();
+        visible = visible.filter(m => m.text.toLowerCase().includes(q));
+    }
+
+    // Sort by timestamp ASCENDING (WhatsApp chat order!)
+    visible.sort((a, b) => a.timestamp - b.timestamp);
+
+    // Remove existing bubbles (keeping typing indicator at bottom)
+    const existingBubbles = DOM.messagesContainer.querySelectorAll('.msg-bubble-wrapper, .chat-date-separator');
+    existingBubbles.forEach(b => b.remove());
+
+    if (visible.length === 0) {
+        DOM.chatEmptyState.classList.remove('hidden');
+        renderSidebarChats();
+        return;
+    }
+
+    let lastDateHeader = '';
+
+    visible.forEach(msg => {
+        // Group by Date separator
+        const dateHeader = formatFullDateHeader(msg.timestamp);
+        if (dateHeader !== lastDateHeader) {
+            const separator = document.createElement('div');
+            separator.className = 'chat-date-separator';
+            separator.textContent = dateHeader;
+            // Inject before the typing indicator
+            DOM.messagesContainer.insertBefore(separator, DOM.typingIndicator);
+            lastDateHeader = dateHeader;
+        }
+
+        const wrapper = document.createElement('div');
+        const alignmentClass = msg.isSelf ? 'msg-bubble-right-wrapper' : 'msg-bubble-left-wrapper';
+        wrapper.className = `msg-bubble-wrapper ${alignmentClass}`;
+        wrapper.id = `bubble-wrapper-${msg.id}`;
+
+        const bubbleClass = msg.isSelf ? 'msg-bubble msg-bubble-right' : 'msg-bubble msg-bubble-left';
+        const gradStyle = msg.gradient !== 'none' ? `msg-bubble-grad` : '';
+        
+        let headerHtml = '';
+        if (!msg.isSelf) {
+            headerHtml = `
+                <div class="bubble-header">
+                    <div class="bubble-author-info">
+                        <span class="bubble-author-emoji">${msg.emoji}</span>
+                        <span class="bubble-author-name" style="color: ${msg.nicknameColor || 'var(--wa-text-primary)'}">${escapeHTML(msg.nickname)}</span>
+                    </div>
+                    <span class="bubble-category-tag ${msg.category}">${CATEGORY_MAP[msg.category]}</span>
+                </div>
+            `;
+        } else {
+            // For Self, show dynamic header with the user's name and title/role
+            const displayName = msg.nickname === 'Você' ? 'Você' : msg.nickname;
+            const displayNameColor = msg.nicknameColor === 'var(--wa-green)' ? 'var(--wa-bubble-right-accent)' : msg.nicknameColor;
+            headerHtml = `
+                <div class="bubble-header">
+                    <div class="bubble-author-info">
+                        <span class="bubble-author-emoji">${msg.emoji}</span>
+                        <span class="bubble-author-name" style="color: ${displayNameColor}">${escapeHTML(displayName)}</span>
+                    </div>
+                    <span class="bubble-category-tag ${msg.category}">${CATEGORY_MAP[msg.category]}</span>
+                </div>
+            `;
+        }
+
+        // Checkmarks for self messages
+        const checkmarks = msg.isSelf ? `<span class="wa-ticks"><i data-lucide="check-check"></i></span>` : '';
+
+        // Reactions badges HTML inside bubble
+        let reactionsRowHtml = '';
+        if (msg.reactions && Object.keys(msg.reactions).length > 0) {
+            const hasUserReacted = msg.userReactions && Object.values(msg.userReactions).some(v => v === true);
+            const rowClass = hasUserReacted ? 'bubble-reactions-row user-reacted-row' : 'bubble-reactions-row';
+            
+            reactionsRowHtml = `<div class="${rowClass}" data-msg-id="${msg.id}">`;
+            let totalCount = 0;
+            let emojiIcons = '';
+            
+            Object.entries(msg.reactions).forEach(([emoji, count]) => {
+                if (count > 0) {
+                    totalCount += count;
+                    emojiIcons += emoji;
+                }
+            });
+            
+            reactionsRowHtml += `<span>${emojiIcons}</span> <span class="react-badge-count">${totalCount}</span></div>`;
+        }
+
+        // Comments link indicator inside bubble
+        const commentsCount = (msg.comments || []).length;
+        const commentsIndicator = `
+            <div class="bubble-comments-indicator" data-msg-id="${msg.id}">
+                <i data-lucide="message-square"></i>
+                <span>${commentsCount} ${commentsCount === 1 ? 'resposta anônima' : 'respostas anônimas'}</span>
+            </div>
+        `;
+
+        // Report & hide options inside bubble footer
+        const optionsRow = `
+            <div class="bubble-options-row">
+                <button class="reported-trigger" data-msg-id="${msg.id}" title="Denunciar e Ocultar">
+                    <i data-lucide="eye-off" class="inline-icon"></i> Ocultar
+                </button>
+            </div>
+        `;
+
+        wrapper.innerHTML = `
+            <div class="${bubbleClass} ${gradStyle}" id="bubble-${msg.id}" style="${msg.gradient !== 'none' ? `--gradient-theme: ${CARD_GRADIENTS[msg.gradient]}` : ''}">
+                <!-- Popover Reactions Picker connected specifically to this bubble -->
+                <div class="wa-reactions-popover" id="popover-${msg.id}">
+                    <button class="wa-react-emoji-btn" data-emoji="👍" data-msg-id="${msg.id}">👍</button>
+                    <button class="wa-react-emoji-btn" data-emoji="❤️" data-msg-id="${msg.id}">❤️</button>
+                    <button class="wa-react-emoji-btn" data-emoji="😂" data-msg-id="${msg.id}">😂</button>
+                    <button class="wa-react-emoji-btn" data-emoji="😮" data-msg-id="${msg.id}">😮</button>
+                    <button class="wa-react-emoji-btn" data-emoji="😢" data-msg-id="${msg.id}">😢</button>
+                    <button class="wa-react-emoji-btn" data-emoji="🙏" data-msg-id="${msg.id}">🙏</button>
+                </div>
+
+                <!-- Hover action popup trigger -->
+                <button class="bubble-actions-trigger" data-msg-id="${msg.id}" title="Reagir">
+                    <i data-lucide="smile"></i>
+                </button>
+
+                ${headerHtml}
+                
+                <div class="bubble-text-content">
+                    <p>${formatHashtags(escapeHTML(msg.text))}</p>
+                </div>
+
+                <!-- Nested comments thread list visual trigger -->
+                ${commentsIndicator}
+                ${optionsRow}
+
+                <div class="bubble-meta">
+                    <span class="bubble-meta-time">${formatBubbleTime(msg.timestamp)}</span>
+                    ${checkmarks}
+                </div>
+
+                <!-- Floating Reactions row -->
+                ${reactionsRowHtml}
+            </div>
+        `;
+
+        DOM.messagesContainer.insertBefore(wrapper, DOM.typingIndicator);
+    });
+
+    safeCreateIcons();
+    renderSidebarChats();
+    setupChatInteractions();
+    scrollToChatBottom();
+}
+
+function scrollToChatBottom() {
+    DOM.messagesContainer.scrollTop = DOM.messagesContainer.scrollHeight;
+}
+
+// 11. DETAILED CARD BUBBLE INTERACTIONS SETUP
+function setupChatInteractions() {
+    // A. Hover Smile Reaction Triggers
+    document.querySelectorAll('.bubble-actions-trigger').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const msgId = btn.getAttribute('data-msg-id');
+            const popover = document.getElementById(`popover-${msgId}`);
+            
+            // Close other popovers
+            document.querySelectorAll('.wa-reactions-popover').forEach(p => {
+                if (p.id !== `popover-${msgId}`) p.classList.remove('visible');
+            });
+
+            popover.classList.toggle('visible');
+            AudioSynth.play('pop');
+        });
+    });
+
+    // B. Reacting to emoji from popovers
+    document.querySelectorAll('.wa-react-emoji-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const msgId = btn.getAttribute('data-msg-id');
+            const emoji = btn.getAttribute('data-emoji');
+            
+            reactToSecret(msgId, emoji);
+            document.getElementById(`popover-${msgId}`).classList.remove('visible');
+        });
+    });
+
+    // C. Click reaction badge to quick re-react
+    document.querySelectorAll('.bubble-reactions-row').forEach(row => {
+        row.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const msgId = row.getAttribute('data-msg-id');
+            // Select first emoji to toggle it
+            const emoji = row.querySelector('span').textContent.substring(0, 2); // Emojis are 2 chars long
+            reactToSecret(msgId, emoji);
+        });
+    });
+
+    // D. Open Replies Sidebar
+    document.querySelectorAll('.bubble-comments-indicator').forEach(indicator => {
+        indicator.addEventListener('click', () => {
+            const msgId = indicator.getAttribute('data-msg-id');
+            openRightSidebarForComments(msgId);
+        });
+    });
+
+    // E. Reported and hide click
+    document.querySelectorAll('.reported-trigger').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const msgId = btn.getAttribute('data-msg-id');
+            const bubbleWrapper = document.getElementById(`bubble-wrapper-${msgId}`);
+            
+            if (confirm("Quer mesmo denunciar e ocultar esta mensagem? Ela sumirá da sua tela.")) {
+                AudioSynth.play('report');
+                
+                bubbleWrapper.classList.add('bubble-hide-animation');
+                bubbleWrapper.addEventListener('animationend', () => {
+                    state.reportedIds.push(msgId);
+                    Storage.save();
+                    renderChatWindow();
+                    showToast("Mensagem ocultada e enviada para moderação.", "danger");
+                }, { once: true });
+            }
+        });
+    });
+}
+
+function reactToSecret(msgId, emoji) {
+    const msg = state.messages.find(m => m.id === msgId);
+    if (!msg) return;
+
+    if (!msg.reactions) msg.reactions = {};
+    if (!msg.userReactions) msg.userReactions = {};
+
+    const alreadyReacted = msg.userReactions[emoji];
+
+    if (alreadyReacted) {
+        msg.reactions[emoji] = Math.max(0, msg.reactions[emoji] - 1);
+        msg.userReactions[emoji] = false;
+    } else {
+        msg.reactions[emoji] = (msg.reactions[emoji] || 0) + 1;
+        msg.userReactions[emoji] = true;
+        AudioSynth.play('react');
+    }
+
+    if (msg.reactions[emoji] === 0) {
+        delete msg.reactions[emoji];
+    }
+
+    Storage.save();
+    renderChatWindow();
+}
+
+// 12. SIDEBAR RIGHT PANEL (STATS & COMMENTS)
+function openRightSidebarForStats() {
+    state.selectedMessageId = null;
+    state.isRightPanelOpen = true;
+    DOM.rightInfoPanel.classList.remove('collapsed');
+    DOM.appLayout.classList.add('show-right-panel');
+    DOM.sidebarStatsBtn.classList.add('active');
+    
+    DOM.rightPanelTitle.textContent = 'Estatísticas Gerais';
+    
+    // Compute stats
+    const visible = state.messages.filter(m => !state.reportedIds.includes(m.id));
+    let totalReactions = 0;
+    let totalComments = 0;
+    const catCounts = { tecnologia: 0, design: 0, assistencia: 0, aulas: 0, redacao: 0 };
+
+    visible.forEach(m => {
+        totalReactions += (m.likes || 0);
+        Object.values(m.reactions || {}).forEach(v => totalReactions += v);
+        totalComments += (m.comments || []).length;
+        if (catCounts[m.category] !== undefined) catCounts[m.category]++;
+    });
+
+    let topCat = 'Nenhuma';
+    let max = 0;
+    Object.entries(catCounts).forEach(([cat, val]) => {
+        if (val > max) { max = val; topCat = CATEGORY_MAP[cat]; }
+    });
+
+    DOM.rightPanelContent.innerHTML = `
+        <div class="right-section">
+            <div class="info-app-profile">
+                <div class="info-app-avatar">🎓</div>
+                <h4>ZapEscola Acadêmico</h4>
+                <p>Mural escolar para compartilhamento de monitorias, estudos e avisos do Grêmio.</p>
+            </div>
+        </div>
+
+        <div class="right-section">
+            <span class="right-section-title">Dados do Aplicativo</span>
+            <div class="right-stats-grid">
+                <div class="right-stat-card">
+                    <div class="right-stat-icon green"><i data-lucide="message-square"></i></div>
+                    <div class="right-stat-info">
+                        <h5>${visible.length}</h5>
+                        <p>Postagens</p>
+                    </div>
+                </div>
+                <div class="right-stat-card">
+                    <div class="right-stat-icon pink"><i data-lucide="smile"></i></div>
+                    <div class="right-stat-info">
+                        <h5>${totalReactions}</h5>
+                        <p>Curtidas</p>
+                    </div>
+                </div>
+                <div class="right-stat-card">
+                    <div class="right-stat-icon blue"><i data-lucide="message-circle"></i></div>
+                    <div class="right-stat-info">
+                        <h5>${totalComments}</h5>
+                        <p>Dúvidas/Respostas</p>
+                    </div>
+                </div>
+                <div class="right-stat-card">
+                    <div class="right-stat-icon amber"><i data-lucide="star"></i></div>
+                    <div class="right-stat-info">
+                        <h5>${topCat}</h5>
+                        <p>Top Categoria</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="right-section">
+            <span class="right-section-title">Ajustes</span>
+            <div class="sound-control-card">
+                <span>Efeitos sonoros ativados</span>
+                <label class="switch">
+                    <input type="checkbox" id="sound-checkbox" ${state.soundEnabled ? 'checked' : ''}>
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+    `;
+
+    safeCreateIcons();
+    AudioSynth.play('pop');
+
+    // Attach local settings sound switcher listener
+    const checkbox = document.getElementById('sound-checkbox');
+    checkbox.addEventListener('change', () => {
+        state.soundEnabled = checkbox.checked;
+        Storage.save();
+        updateSoundButtonUI();
+        if (state.soundEnabled) AudioSynth.play('pop');
+    });
+}
+
+function openRightSidebarForComments(msgId) {
+    state.selectedMessageId = msgId;
+    state.isRightPanelOpen = true;
+    DOM.rightInfoPanel.classList.remove('collapsed');
+    DOM.appLayout.classList.add('show-right-panel');
+    DOM.sidebarStatsBtn.classList.remove('active');
+    
+    const msg = state.messages.find(m => m.id === msgId);
+    if (!msg) return;
+
+    DOM.rightPanelTitle.textContent = 'Dados da Mensagem';
+
+    // Populate comments
+    renderCommentsBox(msg);
+    AudioSynth.play('pop');
+}
+
+function renderCommentsBox(msg) {
+    let commentsHtml = '';
+    
+    if (msg.comments && msg.comments.length > 0) {
+        msg.comments.forEach(c => {
+            commentsHtml += `
+                <div class="comment-node">
+                    <div class="comment-node-header">
+                        <span>${escapeHTML(c.author || 'Anônimo')}</span>
+                        <span class="comment-node-time">${formatBubbleTime(c.timestamp)}</span>
+                    </div>
+                    <div class="comment-node-text">${escapeHTML(c.text)}</div>
+                </div>
+            `;
+        });
+    } else {
+        commentsHtml = `<div class="no-comments-placeholder" id="placeholder-${msg.id}">Nenhuma dúvida ou proposta para este serviço. Envie uma proposta abaixo!</div>`;
+    }
+
+    DOM.rightPanelContent.innerHTML = `
+        <div class="right-section">
+            <span class="right-section-title">Descrição do Anúncio</span>
+            <div class="selected-message-banner">
+                <div class="banner-meta">Profissional em #${CATEGORY_MAP[msg.category]}</div>
+                <p>"${escapeHTML(msg.text)}"</p>
+            </div>
+        </div>
+
+        <div class="right-section">
+            <span class="right-section-title">Dúvidas & Propostas (${(msg.comments || []).length})</span>
+            <div class="comments-list-box" id="comments-list-box-${msg.id}">
+                ${commentsHtml}
+            </div>
+        </div>
+
+        <div class="right-section" style="margin-top: auto; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.04)">
+            <form class="reply-input-form" id="reply-form-${msg.id}">
+                <input type="text" placeholder="Escreva uma dúvida ou proposta de orçamento..." required maxlength="150" autocomplete="off">
+                <button type="submit" class="reply-send-btn" title="Responder">
+                    <i data-lucide="send"></i>
+                </button>
+            </form>
+        </div>
+    `;
+
+    safeCreateIcons();
+
+    // Auto scroll comments sidebar to bottom
+    const box = document.getElementById(`comments-list-box-${msg.id}`);
+    box.scrollTop = box.scrollHeight;
+
+    // Attach submit listener
+    const form = document.getElementById(`reply-form-${msg.id}`);
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = form.querySelector('input');
+        const text = input.value.trim();
+        if (text === '') return;
+
+        addReplyToMessage(msg.id, text);
+        input.value = '';
+    });
+}
+
+function addReplyToMessage(msgId, text) {
+    const msg = state.messages.find(m => m.id === msgId);
+    if (!msg) return;
+
+    // Filtro de Palavrões
+    const filterResult = ContentFilter.sanitize(text);
+    const sanitizedText = filterResult.text;
+
+    const authorName = state.currentUser ? state.currentUser.name : 'Anônimo';
+    const comment = {
+        id: 'reply-' + Date.now(),
+        author: authorName,
+        text: sanitizedText,
+        timestamp: Date.now()
+    };
+
+    if (!msg.comments) msg.comments = [];
+    msg.comments.push(comment);
+    Storage.save();
+    AudioSynth.play('comment');
+
+    // Quick render reply
+    const box = document.getElementById(`comments-list-box-${msgId}`);
+    const placeholder = document.getElementById(`placeholder-${msgId}`);
+    if (placeholder) placeholder.remove();
+
+    const node = document.createElement('div');
+    node.className = 'comment-node';
+    node.innerHTML = `
+        <div class="comment-node-header">
+            <span>${escapeHTML(authorName)}</span>
+            <span class="comment-node-time">agora mesmo</span>
+        </div>
+        <div class="comment-node-text">${escapeHTML(sanitizedText)}</div>
+    `;
+    box.appendChild(node);
+    box.scrollTop = box.scrollHeight;
+
+    // Re-render chat background bubbles to update comments badges
+    renderChatWindow();
+    
+    if (filterResult.hasProfanity) {
+        showToast("Resposta moderada: termos impróprios removidos para manter o profissionalismo.", "info");
+    } else {
+        showToast("Sua resposta foi publicada com sucesso!", "success");
+    }
+    
+    // Re-render info comments label details
+    openRightSidebarForComments(msgId);
+}
+
+function closeRightSidebar() {
+    state.isRightPanelOpen = false;
+    DOM.rightInfoPanel.classList.add('collapsed');
+    DOM.appLayout.classList.remove('show-right-panel');
+    DOM.sidebarStatsBtn.classList.remove('active');
+    AudioSynth.play('pop');
+}
+
+// 13. TRANSMITTING NEW MESSAGES & SIMULATED REALTIME ACTIVITY
+function publishMessage() {
+    const rawText = DOM.chatMessageInput.value.trim();
+    if (rawText === '') return;
+
+    // Filtro de Palavrões
+    const filterResult = ContentFilter.sanitize(rawText);
+    const text = filterResult.text;
+
+    // Target category is active category unless 'all' is active
+    let targetCat = state.activeCategory;
+    if (targetCat === 'all') {
+        // Default to tecnologia for Geral category posting
+        targetCat = 'tecnologia';
+    }
+
+    let msgEmoji = currentSelectedEmoji;
+    let nickname = 'Você';
+    let nicknameColor = 'var(--wa-green)';
+
+    if (state.currentUser) {
+        msgEmoji = state.currentUser.emoji || msgEmoji;
+        if (state.currentUser.role === 'professional') {
+            nickname = `${state.currentUser.name} (${state.currentUser.title})`;
+            nicknameColor = '#06b6d4';
+        } else if (state.currentUser.role === 'client') {
+            nickname = `${state.currentUser.name} (Contratante)`;
+            nicknameColor = '#3b82f6';
+        }
+    }
+
+    const newMsg = {
+        id: 'zap-' + Date.now(),
+        text: text,
+        category: targetCat,
+        emoji: msgEmoji,
+        nickname: nickname,
+        nicknameColor: nicknameColor,
+        gradient: currentSelectedGradient,
+        timestamp: Date.now(),
+        likes: 0,
+        userLiked: false,
+        reactions: {},
+        userReactions: {},
+        isSelf: true,
+        comments: []
+    };
+
+    state.messages.push(newMsg);
+    Storage.save();
+    
+    AudioSynth.play('send');
+    
+    // Reset inputs
+    DOM.chatMessageInput.value = '';
+    DOM.chatCharCounter.textContent = '0/280';
+    DOM.chatCharCounter.className = 'chat-char-counter';
+    
+    // Set style back to none
+    currentSelectedGradient = 'none';
+    document.querySelectorAll('.style-select-btn').forEach(b => b.classList.toggle('active', b.classList.contains('grad-none')));
+    DOM.inputStyleBtn.style.color = '';
+    DOM.inputStyleBtn.style.textShadow = '';
+
+    renderChatWindow();
+    
+    if (filterResult.hasProfanity) {
+        showToast("Anúncio moderado: termos impróprios removidos para manter o profissionalismo.", "info");
+    } else {
+        showToast("Mensagem enviada com sucesso!", "success");
+    }
+}
+
+// SIMULATOR FOR ANONYMOUS BOT USERS DISPATCHING SECRETS
+function runActivitySimulator() {
+    // Schedule a message randomly every 40-70 seconds
+    const interval = (Math.random() * 30 + 40) * 1000;
+    
+    setTimeout(() => {
+        simulateAnonymousIncomingSecret();
+        // Recurse
+        runActivitySimulator();
+    }, interval);
+}
+
+function simulateAnonymousIncomingSecret() {
+    // 1. Pick a random simulated secret
+    const item = SIMULATED_POOL[Math.floor(Math.random() * SIMULATED_POOL.length)];
+    
+    // 2. Select a random category and delay
+    const nickname = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)] + ` #${Math.floor(Math.random()*900 + 100)}`;
+    const randomColors = ['#f43f5e', '#ec4899', '#d946ef', '#a855f7', '#8b5cf6', '#3b82f6', '#0ea5e9', '#06b6d4', '#14b8a6', '#10b981', '#f59e0b'];
+    const color = randomColors[Math.floor(Math.random()*randomColors.length)];
+
+    // Show "Anônimo está digitando..." indicator
+    DOM.typingIndicator.classList.remove('hidden');
+    DOM.typingIndicator.querySelector('.typing-author').textContent = nickname;
+    DOM.typingIndicator.querySelector('.typing-avatar').textContent = item.emoji;
+    
+    scrollToChatBottom();
+
+    // After 4 seconds, append secret
+    setTimeout(() => {
+        DOM.typingIndicator.classList.add('hidden');
+
+        const newSimMsg = {
+            id: 'sim-' + Date.now(),
+            text: item.text,
+            category: item.category,
+            emoji: item.emoji,
+            nickname: nickname,
+            nicknameColor: color,
+            gradient: 'none',
+            timestamp: Date.now(),
+            likes: 0,
+            userLiked: false,
+            reactions: {},
+            userReactions: {},
+            isSelf: false,
+            comments: []
+        };
+
+        state.messages.push(newSimMsg);
+        Storage.save();
+        
+        AudioSynth.play('receive');
+        
+        // Notify user if not currently watching that specific category
+        if (state.activeCategory !== 'all' && state.activeCategory !== item.category) {
+            showToast(`Novo segredo recebido em #${CATEGORY_MAP[item.category]}!`, "info");
+        } else {
+            showToast(`Novo segredo publicado por ${nickname}!`, "info");
+        }
+
+        renderChatWindow();
+    }, 4000);
+}
+
+// 14. REGISTRATION AND AUTHENTICATION MANAGEMENT PORTAL
+function renderFormEmojiPickers() {
+    if (DOM.proEmojiPicker) {
+        DOM.proEmojiPicker.innerHTML = '';
+        EMOTICONS.forEach(emoji => {
+            const btn = document.createElement('div');
+            btn.className = `emoji-choice-btn ${emoji === selectedProEmoji ? 'pro-gradient-selected' : ''}`;
+            btn.textContent = emoji;
+            btn.addEventListener('click', () => {
+                selectedProEmoji = emoji;
+                document.querySelectorAll('#pro-emoji-picker .emoji-choice-btn').forEach(b => {
+                    b.classList.remove('pro-gradient-selected');
+                });
+                btn.classList.add('pro-gradient-selected');
+                AudioSynth.play('pop');
+            });
+            DOM.proEmojiPicker.appendChild(btn);
+        });
+    }
+
+    if (DOM.cliEmojiPicker) {
+        DOM.cliEmojiPicker.innerHTML = '';
+        EMOTICONS.forEach(emoji => {
+            const btn = document.createElement('div');
+            btn.className = `emoji-choice-btn ${emoji === selectedCliEmoji ? 'cli-gradient-selected' : ''}`;
+            btn.textContent = emoji;
+            btn.addEventListener('click', () => {
+                selectedCliEmoji = emoji;
+                document.querySelectorAll('#cli-emoji-picker .emoji-choice-btn').forEach(b => {
+                    b.classList.remove('cli-gradient-selected');
+                });
+                btn.classList.add('cli-gradient-selected');
+                AudioSynth.play('pop');
+            });
+            DOM.cliEmojiPicker.appendChild(btn);
+        });
+    }
+}
+
+function updateSidebarProfileUI() {
+    if (!state.currentUser) return;
+    
+    if (DOM.sidebarUserAvatar) {
+        const span = DOM.sidebarUserAvatar.querySelector('span');
+        if (span) span.textContent = state.currentUser.emoji || '🤫';
+    }
+    
+    if (DOM.sidebarUserName) {
+        DOM.sidebarUserName.textContent = state.currentUser.name || 'Usuário';
+    }
+    
+    if (DOM.sidebarUserRole) {
+        if (state.currentUser.role === 'professional') {
+            DOM.sidebarUserRole.textContent = state.currentUser.title || 'Profissional';
+            DOM.sidebarUserRole.style.color = 'var(--wa-green)';
+        } else {
+            DOM.sidebarUserRole.textContent = `Contratante - ${state.currentUser.business || 'Cliente'}`;
+            DOM.sidebarUserRole.style.color = '#3b82f6';
+        }
+    }
+}
+
+function setupGatewayTransitions() {
+    const btnSelectPro = document.getElementById('btn-select-professional');
+    const btnSelectCli = document.getElementById('btn-select-client');
+    const btnBackPro = document.getElementById('btn-back-pro');
+    const btnBackCli = document.getElementById('btn-back-cli');
+    
+    if (btnSelectPro) {
+        btnSelectPro.addEventListener('click', () => {
+            if (DOM.welcomeScreen) DOM.welcomeScreen.classList.add('hidden');
+            if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.remove('hidden');
+            AudioSynth.play('click');
+        });
+    }
+    
+    if (btnSelectCli) {
+        btnSelectCli.addEventListener('click', () => {
+            if (DOM.welcomeScreen) DOM.welcomeScreen.classList.add('hidden');
+            if (DOM.formClientCard) DOM.formClientCard.classList.remove('hidden');
+            AudioSynth.play('click');
+        });
+    }
+    
+    if (btnBackPro) {
+        btnBackPro.addEventListener('click', () => {
+            if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.add('hidden');
+            if (DOM.welcomeScreen) DOM.welcomeScreen.classList.remove('hidden');
+            AudioSynth.play('click');
+        });
+    }
+    
+    if (btnBackCli) {
+        btnBackCli.addEventListener('click', () => {
+            if (DOM.formClientCard) DOM.formClientCard.classList.add('hidden');
+            if (DOM.welcomeScreen) DOM.welcomeScreen.classList.remove('hidden');
+            AudioSynth.play('click');
+        });
+    }
+}
+
+function setupFormSubmissionListeners() {
+    if (DOM.registerProForm) {
+        DOM.registerProForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const nameVal = document.getElementById('pro-name').value.trim();
+            const titleVal = document.getElementById('pro-title').value.trim();
+            const skillsVal = document.getElementById('pro-skills').value.trim();
+            const contactVal = document.getElementById('pro-contact').value.trim();
+            const descriptionVal = document.getElementById('pro-description').value.trim();
+            const passwordVal = document.getElementById('pro-password').value.trim();
+            const raVal = document.getElementById('pro-ra').value.trim();
+            
+            if (!nameVal || !titleVal || !skillsVal || !contactVal || !descriptionVal || !passwordVal || !raVal) {
+                showToast("Por favor, preencha todos os campos do formulário de prestador.", "danger");
+                return;
+            }
+            
+            // Filtro de Palavrões
+            const filterName = ContentFilter.sanitize(nameVal);
+            const filterTitle = ContentFilter.sanitize(titleVal);
+            const filterSkills = ContentFilter.sanitize(skillsVal);
+            const filterDesc = ContentFilter.sanitize(descriptionVal);
+            
+            const hasProfanity = filterName.hasProfanity || filterTitle.hasProfanity || filterSkills.hasProfanity || filterDesc.hasProfanity;
+            
+            state.currentUser = {
+                role: 'professional',
+                name: filterName.text,
+                title: filterTitle.text,
+                skills: filterSkills.text,
+                contact: contactVal,
+                description: filterDesc.text,
+                emoji: selectedProEmoji,
+                password: passwordVal,
+                ra: raVal
+            };
+            
+            Storage.save();
+            sessionStorage.setItem('zap_logged_in', 'true');
+            AudioSynth.play('welcome');
+            updateSidebarProfileUI();
+            
+            if (DOM.gatewayPortal) DOM.gatewayPortal.classList.add('hidden');
+            if (DOM.mainChatLayout) DOM.mainChatLayout.classList.remove('hidden');
+            
+            showToast(`Bem-vindo, ${filterName.text}! Seu perfil de prestador foi criado com sucesso.`, "success");
+            
+            if (hasProfanity) {
+                showToast("Perfil moderado: expressões inadequadas foram limpas para o ambiente comercial.", "info");
+            }
+            
+            renderChatWindow();
+        });
+    }
+    
+    if (DOM.registerCliForm) {
+        DOM.registerCliForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const nameVal = document.getElementById('cli-name').value.trim();
+            const businessVal = document.getElementById('cli-business').value.trim();
+            const contactVal = document.getElementById('cli-contact').value.trim();
+            const passwordVal = document.getElementById('cli-password').value.trim();
+            const raVal = document.getElementById('cli-ra').value.trim();
+            
+            if (!nameVal || !businessVal || !contactVal || !passwordVal || !raVal) {
+                showToast("Por favor, preencha todos os campos do formulário de cliente.", "danger");
+                return;
+            }
+            
+            // Filtro de Palavrões
+            const filterName = ContentFilter.sanitize(nameVal);
+            const filterBusiness = ContentFilter.sanitize(businessVal);
+            
+            const hasProfanity = filterName.hasProfanity || filterBusiness.hasProfanity;
+            
+            state.currentUser = {
+                role: 'client',
+                name: filterName.text,
+                business: filterBusiness.text,
+                contact: contactVal,
+                emoji: selectedCliEmoji,
+                password: passwordVal,
+                ra: raVal
+            };
+            
+            Storage.save();
+            sessionStorage.setItem('zap_logged_in', 'true');
+            AudioSynth.play('welcome');
+            updateSidebarProfileUI();
+            
+            if (DOM.gatewayPortal) DOM.gatewayPortal.classList.add('hidden');
+            if (DOM.mainChatLayout) DOM.mainChatLayout.classList.remove('hidden');
+            
+            showToast(`Bem-vindo, ${filterName.text}! Seu perfil de cliente foi criado com sucesso.`, "success");
+            
+            if (hasProfanity) {
+                showToast("Perfil moderado: expressões inadequadas foram limpas para o ambiente comercial.", "info");
+            }
+            
+            renderChatWindow();
+        });
+    }
+
+    if (DOM.sessionLoginForm) {
+        DOM.sessionLoginForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            if (!state.currentUser) return;
+            
+            const passwordInput = DOM.loginPassword ? DOM.loginPassword.value.trim() : '';
+            if (passwordInput === '') {
+                showToast("Por favor, digite sua senha de acesso.", "danger");
+                return;
+            }
+            
+            if (passwordInput === state.currentUser.password) {
+                sessionStorage.setItem('zap_logged_in', 'true');
+                AudioSynth.play('welcome');
+                updateSidebarProfileUI();
+                
+                if (DOM.gatewayPortal) DOM.gatewayPortal.classList.add('hidden');
+                if (DOM.mainChatLayout) DOM.mainChatLayout.classList.remove('hidden');
+                
+                showToast(`Bem-vindo de volta, ${state.currentUser.name}!`, "success");
+                if (DOM.loginPassword) DOM.loginPassword.value = '';
+                renderChatWindow();
+            } else {
+                AudioSynth.play('report');
+                showToast("Senha de acesso incorreta! Tente novamente.", "danger");
+                if (DOM.loginPassword) {
+                    DOM.loginPassword.value = '';
+                    DOM.loginPassword.focus();
+                }
+            }
+        });
+    }
+
+    if (DOM.linkRegisterNew) {
+        DOM.linkRegisterNew.addEventListener('click', (e) => {
+            e.preventDefault();
+            
+            if (confirm("Quer mesmo trocar de conta ou cadastrar um novo perfil? O perfil atual será apagado da memória local.")) {
+                state.currentUser = null;
+                localStorage.removeItem('zap_current_user');
+                sessionStorage.removeItem('zap_logged_in');
+                
+                AudioSynth.play('report');
+                
+                if (DOM.formLoginCard) DOM.formLoginCard.classList.add('hidden');
+                if (DOM.welcomeScreen) DOM.welcomeScreen.classList.remove('hidden');
+                
+                selectedProEmoji = '💼';
+                selectedCliEmoji = '🤝';
+                renderFormEmojiPickers();
+                
+                if (DOM.registerProForm) DOM.registerProForm.reset();
+                if (DOM.registerCliForm) DOM.registerCliForm.reset();
+                if (DOM.loginPassword) DOM.loginPassword.value = '';
+                
+                showToast("Perfil limpo. Crie um novo cadastro.", "info");
+            }
+        });
+    }
+}
+
+function setupLogoutListener() {
+    if (DOM.sidebarLogoutBtn) {
+        DOM.sidebarLogoutBtn.addEventListener('click', () => {
+            const lockOption = confirm("Bloquear Chat?\n\nClique em OK para apenas BLOQUEAR a tela (exigirá sua senha para entrar novamente).\n\nClique em CANCELAR se deseja deslogar e APAGAR seu perfil definitivamente.");
+            
+            if (lockOption) {
+                sessionStorage.removeItem('zap_logged_in');
+                AudioSynth.play('report');
+                
+                if (DOM.mainChatLayout) DOM.mainChatLayout.classList.add('hidden');
+                if (DOM.gatewayPortal) DOM.gatewayPortal.classList.remove('hidden');
+                
+                if (DOM.welcomeScreen) DOM.welcomeScreen.classList.add('hidden');
+                if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.add('hidden');
+                if (DOM.formClientCard) DOM.formClientCard.classList.add('hidden');
+                if (DOM.formLoginCard) DOM.formLoginCard.classList.remove('hidden');
+                
+                if (DOM.loginWelcomeTitle) {
+                    DOM.loginWelcomeTitle.textContent = `Olá, ${state.currentUser.name}!`;
+                }
+                if (DOM.loginUserAvatar) {
+                    const span = DOM.loginUserAvatar.querySelector('span');
+                    if (span) span.textContent = state.currentUser.emoji || '🤫';
+                }
+                if (DOM.loginPassword) DOM.loginPassword.value = '';
+                
+                showToast("Chat bloqueado de forma segura.", "info");
+            } else {
+                if (confirm("Quer realmente deslogar e APAGAR seu perfil definitivamente da memória local?")) {
+                    state.currentUser = null;
+                    localStorage.removeItem('zap_current_user');
+                    sessionStorage.removeItem('zap_logged_in');
+                    
+                    AudioSynth.play('report');
+                    
+                    if (DOM.mainChatLayout) DOM.mainChatLayout.classList.add('hidden');
+                    if (DOM.gatewayPortal) DOM.gatewayPortal.classList.remove('hidden');
+                    if (DOM.welcomeScreen) DOM.welcomeScreen.classList.remove('hidden');
+                    if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.add('hidden');
+                    if (DOM.formClientCard) DOM.formClientCard.classList.add('hidden');
+                    if (DOM.formLoginCard) DOM.formLoginCard.classList.add('hidden');
+                    
+                    selectedProEmoji = '💼';
+                    selectedCliEmoji = '🤝';
+                    renderFormEmojiPickers();
+                    
+                    if (DOM.registerProForm) DOM.registerProForm.reset();
+                    if (DOM.registerCliForm) DOM.registerCliForm.reset();
+                    if (DOM.loginPassword) DOM.loginPassword.value = '';
+                    
+                    showToast("Perfil e dados apagados com sucesso.", "danger");
+                }
+            }
+        });
+    }
+}
+
+/* ==========================================================================
+   💼 PORTAL DE CONTROLE & PERFORMANCE DO FREELANCER (PROMURAL)
+   ========================================================================== */
+
+// Dicionário com os prazos de entregas de projetos e reuniões comerciais
+const CALENDAR_EVENTS = {
+    '2026-05-28': { type: 'event', label: 'Reunião de Briefing - Novo App de Delivery (Cliente: Startup X) 🤝' },
+    '2026-06-02': { type: 'exam', label: 'Prazo Final: Entrega do Layout Figma - E-Commerce de Café 📐' },
+    '2026-06-03': { type: 'exam', label: 'Prazo Final: Deploy da API em Produção (Servidores Cloud) 💻' },
+    '2026-06-08': { type: 'event', label: 'Apresentação de Pitch Comercial para Investidores do Grêmio 🚀' },
+    '2026-06-12': { type: 'holiday', label: 'Feriado Nacional - Recesso de Trabalho (Sem Prazos!) 🍃' },
+    '2026-06-23': { type: 'event', label: 'Faturamento Automático de Contratos de Suporte Mensal 💳' }
+};
+
+let currentCalendarDate = new Date(2026, 4, 1); // Inicializa em Maio de 2026 (Mês indexado em 4)
+
+/**
+ * Renderiza o Calendário de Prazos & Reuniões
+ * Cria a estrutura de dias letivos comerciais e destaca reuniões/entregas de projetos.
+ */
+function renderSchoolCalendar() {
+    const year = currentCalendarDate.getFullYear();
+    const month = currentCalendarDate.getMonth();
+    
+    const monthNames = [
+        'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+        'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+    ];
+    
+    // Atualiza o título do mês comercial no cabeçalho do calendário
+    const titleEl = document.querySelector('.calendar-month-title');
+    if (titleEl) {
+        titleEl.textContent = `${monthNames[month]} de ${year}`;
+    }
+    
+    const gridEl = document.getElementById('school-calendar-days');
+    if (!gridEl) return;
+    
+    gridEl.innerHTML = '';
+    
+    // Primeiro dia da semana do mês e número total de dias
+    const firstDay = new Date(year, month, 1).getDay();
+    const totalDays = new Date(year, month + 1, 0).getDate();
+    
+    // Insere espaços em branco para alinhar os dias da semana
+    for (let i = 0; i < firstDay; i++) {
+        const cell = document.createElement('span');
+        cell.className = 'calendar-day-cell inactive';
+        cell.textContent = '';
+        gridEl.appendChild(cell);
+    }
+    
+    // Preenche os dias do mês comercial
+    for (let day = 1; day <= totalDays; day++) {
+        const cell = document.createElement('div');
+        cell.className = 'calendar-day-cell';
+        cell.textContent = day;
+        
+        // Verifica se o dia atual possui compromisso profissional mapeado
+        const monthStr = String(month + 1).padStart(2, '0');
+        const dayStr = String(day).padStart(2, '0');
+        const dateKey = `${year}-${monthStr}-${dayStr}`;
+        
+        const event = CALENDAR_EVENTS[dateKey];
+        if (event) {
+            cell.classList.add(event.type);
+            cell.setAttribute('title', event.label);
+            
+            // Ouvinte de clique para interatividade
+            cell.addEventListener('click', () => {
+                AudioSynth.play('click');
+                showToast(`📅 Cronograma - ${day}/${monthNames[month].substring(0,3)}: ${event.label}`, 'info');
+            });
+        } else {
+            cell.addEventListener('click', () => {
+                AudioSynth.play('click');
+                showToast(`Dia ${day} de ${monthNames[month]} sem prazos agendados.`, 'info');
+            });
+        }
+        
+        // Destaque se for o dia de hoje
+        const today = new Date();
+        if (today.getFullYear() === year && today.getMonth() === month && today.getDate() === day) {
+            cell.classList.add('today');
+        }
+        
+        gridEl.appendChild(cell);
+    }
+}
+
+/**
+ * Controla os botões de navegação do calendário de prazos (Maio / Junho)
+ */
+function setupCalendarButtons() {
+    const btnPrev = document.getElementById('btn-prev-month');
+    const btnNext = document.getElementById('btn-next-month');
+    
+    if (btnPrev) {
+        btnPrev.addEventListener('click', () => {
+            currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+            renderSchoolCalendar();
+            AudioSynth.play('pop');
+        });
+    }
+    
+    if (btnNext) {
+        btnNext.addEventListener('click', () => {
+            currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+            renderSchoolCalendar();
+            AudioSynth.play('pop');
+        });
+    }
+}
+
+/**
+ * Controla a visibilidade e abertura/fechamento do Portal de Controle do Freelancer
+ */
+function setupAcademicPortalToggler() {
+    const btn = document.getElementById('sidebar-dashboard-btn');
+    const overlay = document.getElementById('academic-portal-overlay');
+    
+    if (btn && overlay) {
+        btn.addEventListener('click', () => {
+            const isHidden = overlay.classList.contains('hidden');
+            
+            if (isHidden) {
+                overlay.classList.remove('hidden');
+                btn.classList.add('active');
+                AudioSynth.play('welcome');
+                
+                // Atualiza dados de sincronia e preenche barra
+                updateSyncUI();
+                closeRightSidebar();
+                renderSchoolCalendar();
+            } else {
+                overlay.classList.add('hidden');
+                btn.classList.remove('active');
+                AudioSynth.play('pop');
+            }
+        });
+    }
+    
+    // Garante que o painel fecha ao selecionar outro chat
+    document.querySelectorAll('.chat-item').forEach(item => {
+        item.addEventListener('click', () => {
+            if (overlay && !overlay.classList.contains('hidden')) {
+                overlay.classList.add('hidden');
+                if (btn) btn.classList.remove('active');
+            }
+        });
+    });
+}
+
+/**
+ * Atualiza os elementos gráficos baseados na sincronia do CNPJ/CPF do Prestador
+ */
+function updateSyncUI() {
+    const formContainer = document.getElementById('sync-form-container');
+    const successStatus = document.getElementById('sync-success-status');
+    const raInput = document.getElementById('academic-ra-input');
+    const connectedText = document.getElementById('connected-ra-text');
+    
+    // Carrega o documento cadastrado no perfil se a sincronia estiver vazia
+    if (state.currentUser && state.currentUser.ra && !state.academicRA) {
+        state.academicRA = state.currentUser.ra;
+    }
+    
+    if (raInput && state.academicRA) {
+        raInput.value = state.academicRA;
+    }
+
+    if (state.academicSyncStatus) {
+        if (formContainer) formContainer.classList.add('hidden');
+        if (successStatus) successStatus.classList.remove('hidden');
+        if (connectedText) connectedText.textContent = `Documento Conectado: ${state.academicRA}`;
+        
+        animateProgressBars(true);
+    } else {
+        if (formContainer) formContainer.classList.remove('hidden');
+        if (successStatus) successStatus.classList.add('hidden');
+        
+        animateProgressBars(false);
+    }
+}
+
+/**
+ * Executa animações de preenchimento neon das barras de progresso financeiro e prazos
+ * Faturamento, Horas faturadas, Avaliações, Propostas entregues
+ */
+function animateProgressBars(sync) {
+    const platforms = {
+        cmsp: { fillId: 'fill-cmsp', metaId: 'meta-cmsp', badgeId: 'badge-cmsp', val: 85, text: 'Faturamento: R$ 4.250,00 faturados (85% da meta)' },
+        khan: { fillId: 'fill-khan', metaId: 'meta-khan', badgeId: 'badge-khan', val: 90, text: 'Horas logadas: 135 horas registradas (90% do teto)' },
+        redacao: { fillId: 'fill-redacao', metaId: 'meta-redacao', badgeId: 'badge-redacao', val: 96, text: 'Média geral: 9.6 / 10.0 (Baseado em 24 avaliações)' },
+        alura: { fillId: 'fill-alura', metaId: 'meta-alura', badgeId: 'badge-alura', val: 70, text: 'Taxa de sucesso: 70% (7 de 10 entregas no prazo)' }
+    };
+    
+    Object.entries(platforms).forEach(([key, plat]) => {
+        const fillEl = document.getElementById(plat.fillId);
+        const metaEl = document.getElementById(plat.metaId);
+        const badgeEl = document.getElementById(plat.badgeId);
+        
+        if (sync) {
+            setTimeout(() => {
+                if (fillEl) fillEl.style.width = `${plat.val}%`;
+            }, 100);
+            if (metaEl) metaEl.textContent = plat.text;
+            if (badgeEl) {
+                badgeEl.className = 'platform-badge conectado';
+                badgeEl.textContent = 'Sincronizado';
+            }
+        } else {
+            if (fillEl) fillEl.style.width = '0%';
+            if (metaEl) {
+                if (key === 'cmsp') metaEl.textContent = 'Faturado: R$ 0,00 (0%)';
+                if (key === 'khan') metaEl.textContent = 'Horas logadas: --h (0%)';
+                if (key === 'redacao') metaEl.textContent = 'Média geral: -- / 10.0 (0 avaliações)';
+                if (key === 'alura') metaEl.textContent = 'Taxa de sucesso: --% (0/0 entregues)';
+            }
+            if (badgeEl) {
+                badgeEl.className = 'platform-badge desconectado';
+                badgeEl.textContent = 'Desconectado';
+            }
+        }
+    });
+}
+
+/**
+ * Inicializa a escuta de ações do portal de sincronização financeira
+ */
+function setupAcademicSyncLogic() {
+    const btnSync = document.getElementById('btn-academic-sync');
+    const btnDisconnect = document.getElementById('btn-academic-disconnect');
+    const raInput = document.getElementById('academic-ra-input');
+    const passInput = document.getElementById('academic-ra-password');
+    
+    if (btnSync) {
+        btnSync.addEventListener('click', () => {
+            const raVal = raInput ? raInput.value.trim() : '';
+            const passVal = passInput ? passInput.value.trim() : '';
+            
+            if (raVal === '' || passVal === '') {
+                showToast("Preencha o CNPJ/CPF e a Senha Tributária para realizar a conexão.", "danger");
+                return;
+            }
+            
+            AudioSynth.play('click');
+            
+            // Simulação de carregamento / Spinner animado
+            btnSync.disabled = true;
+            const originalContent = btnSync.innerHTML;
+            btnSync.innerHTML = `
+                <span class="spinner-icon" style="display: inline-block; animation: spin 1s linear infinite; margin-right: 5px;">
+                    <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+                </span>
+                <span>Conectando ao MEI / Portal...</span>
+            `;
+            safeCreateIcons();
+            
+            // Adiciona keyframe dinâmico se não existir
+            if (!document.getElementById('spin-keyframes')) {
+                const style = document.createElement('style');
+                style.id = 'spin-keyframes';
+                style.textContent = `@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`;
+                document.head.appendChild(style);
+            }
+            
+            setTimeout(() => {
+                state.academicSyncStatus = true;
+                state.academicRA = raVal;
+                
+                if (state.currentUser) {
+                    state.currentUser.ra = raVal;
+                }
+                
+                Storage.save();
+                AudioSynth.play('welcome');
+                
+                btnSync.disabled = false;
+                btnSync.innerHTML = originalContent;
+                
+                if (passInput) passInput.value = '';
+                
+                updateSyncUI();
+                
+                showToast("Carteira tributária e de performance do freelancer sincronizada!", "success");
+            }, 2000);
+        });
+    }
+    
+    if (btnDisconnect) {
+        btnDisconnect.addEventListener('click', () => {
+            if (confirm("Deseja desconectar sua carteira fiscal deste navegador?")) {
+                state.academicSyncStatus = false;
+                state.academicRA = '';
+                
+                Storage.save();
+                AudioSynth.play('report');
+                
+                updateSyncUI();
+                
+                showToast("Conexão fiscal e metas comerciais removidas.", "info");
+            }
+        });
+    }
+}
+
+// 15. THEME TOGGLER
+function setupThemeToggle() {
+    const btn = document.getElementById('sidebar-theme-btn');
+    if (!btn) return;
+
+    const updateIcon = (isDark) => {
+        const icon = btn.querySelector('i');
+        if (icon) {
+            icon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+        }
+        safeCreateIcons();
+    };
+
+    const savedTheme = localStorage.getItem('zap_theme');
+    const systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    let isDark = savedTheme === 'dark' || (!savedTheme && systemPrefersDark);
+
+    if (isDark) {
+        document.body.classList.add('dark-theme');
+        updateIcon(true);
+    } else {
+        document.body.classList.remove('dark-theme');
+        updateIcon(false);
+    }
+
+    btn.addEventListener('click', () => {
+        const currentlyDark = document.body.classList.contains('dark-theme');
+        if (currentlyDark) {
+            document.body.classList.remove('dark-theme');
+            localStorage.setItem('zap_theme', 'light');
+            updateIcon(false);
+            showToast("Tema Claro ativado!", "info");
+        } else {
+            document.body.classList.add('dark-theme');
+            localStorage.setItem('zap_theme', 'dark');
+            updateIcon(true);
+            showToast("Tema Escuro ativado!", "info");
+        }
+        AudioSynth.play('pop');
+    });
+}
+
+// 16. INITIALIZATION AND EVENT LISTENERS
+function initZap() {
+    Storage.load();
+    setupThemeToggle();
+    
+    const isSessionActive = sessionStorage.getItem('zap_logged_in') === 'true';
+    
+    if (state.currentUser && isSessionActive) {
+        if (DOM.gatewayPortal) DOM.gatewayPortal.classList.add('hidden');
+        if (DOM.mainChatLayout) DOM.mainChatLayout.classList.remove('hidden');
+        updateSidebarProfileUI();
+    } else if (state.currentUser && !isSessionActive) {
+        if (DOM.gatewayPortal) DOM.gatewayPortal.classList.remove('hidden');
+        if (DOM.mainChatLayout) DOM.mainChatLayout.classList.add('hidden');
+        if (DOM.welcomeScreen) DOM.welcomeScreen.classList.add('hidden');
+        if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.add('hidden');
+        if (DOM.formClientCard) DOM.formClientCard.classList.add('hidden');
+        if (DOM.formLoginCard) DOM.formLoginCard.classList.remove('hidden');
+        
+        if (DOM.loginWelcomeTitle) {
+            DOM.loginWelcomeTitle.textContent = `Olá, ${state.currentUser.name}!`;
+        }
+        if (DOM.loginUserAvatar) {
+            const span = DOM.loginUserAvatar.querySelector('span');
+            if (span) span.textContent = state.currentUser.emoji || '🤫';
+        }
+    } else {
+        if (DOM.gatewayPortal) DOM.gatewayPortal.classList.remove('hidden');
+        if (DOM.mainChatLayout) DOM.mainChatLayout.classList.add('hidden');
+        if (DOM.welcomeScreen) DOM.welcomeScreen.classList.remove('hidden');
+        if (DOM.formProfessionalCard) DOM.formProfessionalCard.classList.add('hidden');
+        if (DOM.formClientCard) DOM.formClientCard.classList.add('hidden');
+        if (DOM.formLoginCard) DOM.formLoginCard.classList.add('hidden');
+        
+        renderFormEmojiPickers();
+    }
+    
+    setupGatewayTransitions();
+    setupFormSubmissionListeners();
+    setupLogoutListener();
+    
+    updateSoundButtonUI();
+    
+    initializePopovers();
+    updateChatHeaderInfo();
+    renderChatWindow();
+    
+    runActivitySimulator();
+    
+    // Inicializa o Portal Acadêmico, Sincronia de RA e Calendário Letivo do ZapEscola
+    setupAcademicPortalToggler();
+    setupAcademicSyncLogic();
+    renderSchoolCalendar();
+    setupCalendarButtons();
+    updateSyncUI();
+
+    DOM.sidebarStatsBtn.addEventListener('click', () => {
+        if (state.isRightPanelOpen && state.selectedMessageId === null) {
+            closeRightSidebar();
+        } else {
+            openRightSidebarForStats();
+        }
+    });
+
+    DOM.chatInfoBtn.addEventListener('click', () => {
+        if (state.isRightPanelOpen && state.selectedMessageId === null) {
+            closeRightSidebar();
+        } else {
+            openRightSidebarForStats();
+        }
+    });
+
+    DOM.sidebarSoundBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        Storage.save();
+        updateSoundButtonUI();
+        AudioSynth.play('pop');
+    });
+
+    DOM.closeRightPanelBtn.addEventListener('click', closeRightSidebar);
+
+    document.querySelectorAll('.chat-item').forEach(item => {
+        item.addEventListener('click', () => {
+            document.querySelectorAll('.chat-item').forEach(c => c.classList.remove('active'));
+            item.classList.add('active');
+
+            state.activeCategory = item.getAttribute('data-category');
+            AudioSynth.play('pop');
+
+            closeRightSidebar();
+            
+            state.chatSearch = '';
+            DOM.chatSearchInput.value = '';
+            DOM.chatSearchBar.classList.add('hidden');
+
+            updateChatHeaderInfo();
+            renderChatWindow();
+
+            DOM.appLayout.classList.add('mobile-chat-open');
+        });
+    });
+
+    DOM.mobileBackBtn.addEventListener('click', () => {
+        DOM.appLayout.classList.remove('mobile-chat-open');
+        AudioSynth.play('pop');
+    });
+
+    let globalSearchTimeout = null;
+    DOM.globalSearch.addEventListener('input', () => {
+        const query = DOM.globalSearch.value;
+        DOM.clearGlobalSearch.style.display = query.length > 0 ? 'block' : 'none';
+
+        clearTimeout(globalSearchTimeout);
+        globalSearchTimeout = setTimeout(() => {
+            state.globalSearch = query;
+            renderChatWindow();
+        }, 150);
+    });
+
+    DOM.clearGlobalSearch.addEventListener('click', () => {
+        DOM.globalSearch.value = '';
+        DOM.clearGlobalSearch.style.display = 'none';
+        state.globalSearch = '';
+        AudioSynth.play('pop');
+        renderChatWindow();
+        DOM.globalSearch.focus();
+    });
+
+    DOM.chatSearchBtn.addEventListener('click', () => {
+        DOM.chatSearchBar.classList.toggle('hidden');
+        if (!DOM.chatSearchBar.classList.contains('hidden')) {
+            DOM.chatSearchInput.focus();
+        } else {
+            state.chatSearch = '';
+            DOM.chatSearchInput.value = '';
+            renderChatWindow();
+        }
+        AudioSynth.play('pop');
+    });
+
+    DOM.closeChatSearch.addEventListener('click', () => {
+        DOM.chatSearchBar.classList.add('hidden');
+        state.chatSearch = '';
+        DOM.chatSearchInput.value = '';
+        AudioSynth.play('pop');
+        renderChatWindow();
+    });
+
+    let chatSearchTimeout = null;
+    DOM.chatSearchInput.addEventListener('input', () => {
+        clearTimeout(chatSearchTimeout);
+        chatSearchTimeout = setTimeout(() => {
+            state.chatSearch = DOM.chatSearchInput.value;
+            renderChatWindow();
+        }, 150);
+    });
+
+    DOM.chatMessageInput.addEventListener('input', () => {
+        DOM.chatMessageInput.style.height = 'auto';
+        DOM.chatMessageInput.style.height = DOM.chatMessageInput.scrollHeight + 'px';
+
+        const length = DOM.chatMessageInput.value.length;
+        DOM.chatCharCounter.textContent = `${length}/280`;
+
+        if (length >= 270) {
+            DOM.chatCharCounter.className = 'chat-char-counter at-limit';
+        } else if (length >= 240) {
+            DOM.chatCharCounter.className = 'chat-char-counter near-limit';
+        } else {
+            DOM.chatCharCounter.className = 'chat-char-counter';
+        }
+    });
+
+    DOM.chatMessageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            publishMessage();
+        }
+    });
+
+    DOM.sendMessageBtn.addEventListener('click', publishMessage);
+}
+
+function updateSoundButtonUI() {
+    if (state.soundEnabled) {
+        DOM.globalSoundIcon.setAttribute('data-lucide', 'volume-2');
+        DOM.globalSoundIcon.style.color = 'var(--wa-green)';
+    } else {
+        DOM.globalSoundIcon.setAttribute('data-lucide', 'volume-x');
+        DOM.globalSoundIcon.style.color = 'var(--wa-text-muted)';
+    }
+    safeCreateIcons();
+}
+
+function updateChatHeaderInfo() {
+    const avatar = DOM.activeChatAvatar;
+    avatar.className = `active-chat-avatar cat-${state.activeCategory}`;
+    
+    if (state.activeCategory === 'all') {
+        avatar.innerHTML = '<i data-lucide="briefcase"></i>';
+        DOM.activeChatTitle.textContent = '💼 Mural Geral';
+        DOM.activeChatStatus.textContent = 'Veja todos os anúncios de serviços e classificados profissionais';
+    } else {
+        avatar.innerHTML = `<span>${getCategoryEmoji(state.activeCategory)}</span>`;
+        DOM.activeChatTitle.textContent = CATEGORY_MAP[state.activeCategory];
+        DOM.activeChatStatus.textContent = `Anúncios e propostas da categoria de ${CATEGORY_MAP[state.activeCategory]}`;
+    }
+    safeCreateIcons();
+}
+
+function getCategoryEmoji(cat) {
+    const emojis = { tecnologia: '💻', design: '🎨', assistencia: '🔧', aulas: '📚', redacao: '✍️' };
+    return emojis[cat] || '💼';
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    initZap();
+});
