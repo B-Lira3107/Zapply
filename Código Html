@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport e o que faz ele ser compativel para celular e computador (compatibilidade de tela)-->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zapply - Mural de Serviços e Freelancers</title>
+    
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="imagem\logo.png" type="image/png">
+    <!-- Lucide Icons for premium iconography -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- CSS Stylesheet -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Background dynamic ambient glow shapes -->
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+
+    <!-- ==========================================================================
+       0. GATEWAY PORTAL (WELCOMING GATEWAY & REGISTRATION)
+       ========================================================================== -->
+    <div class="gateway-container" id="gateway-portal">
+        <!-- A. Welcome Role Selection Screen -->
+        <div class="welcome-screen" id="welcome-screen">
+            <div class="welcome-logo">
+                <i data-lucide="briefcase"></i>
+            </div>
+            <h2>Bem-vindo ao <span>Zapply</span></h2>
+            <p>Conecte-se instantaneamente com freelancers e clientes em salas de chat interativas com moderação inteligente.</p>
+            
+            <div class="role-selector-row">
+                <!-- Professional Selection Card -->
+                <div class="role-card card-professional" id="btn-select-professional">
+                    <div class="role-card-icon">💻</div>
+                    <h3>Sou Prestador (Freelancer)</h3>
+                    <p>Quero anunciar minhas habilidades, oferecer serviços e conquistar recomendações.</p>
+                    <button type="button" class="role-btn">Oferecer Serviços <i data-lucide="arrow-right"></i></button>
+                </div>
+
+                <!-- Client Selection Card -->
+                <div class="role-card card-client" id="btn-select-client">
+                    <div class="role-card-icon">🤝</div>
+                    <h3>Sou Contratante (Cliente)</h3>
+                    <p>Quero postar minhas necessidades, contratar freelancers e enviar propostas comerciais.</p>
+                    <button type="button" class="role-btn">Contratar Serviços <i data-lucide="arrow-right"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- B. Professional Registration Form -->
+        <div class="registration-form-card hidden" id="form-professional-card">
+            <button class="back-to-welcome-btn" id="btn-back-pro" title="Voltar">
+                <i data-lucide="arrow-left"></i>
+            </button>
+            <div class="form-header">
+                <h2>Cadastro de Prestador (Freelancer)</h2>
+                <p>Crie seu perfil de prestador de serviços para publicar seus anúncios e conquistar recomendações de clientes.</p>
+            </div>
+            <form id="register-pro-form" class="gateway-form">
+                <div class="form-row-split">
+                    <div class="form-group">
+                        <label for="pro-name">Nome Completo</label>
+                        <input type="text" id="pro-name" placeholder="Ex: Marcos Silva" required autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="pro-title">Especialidade / Cargo Profissional</label>
+                        <input type="text" id="pro-title" placeholder="Ex: Desenvolvedor Web, Designer Gráfico, Eletricista" required autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="form-row-split">
+                    <div class="form-group">
+                        <label for="pro-contact">WhatsApp / Contato</label>
+                        <input type="text" id="pro-contact" placeholder="Ex: (11) 99999-9999" required autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="pro-ra">Link do LinkedIn ou Portfólio</label>
+                        <input type="text" id="pro-ra" placeholder="Ex: linkedin.com/in/seu-nome" required autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="pro-skills">Habilidades Principais (separe por vírgula)</label>
+                    <input type="text" id="pro-skills" placeholder="Ex: React, WordPress, Figma, Photoshop, Instalações" required autocomplete="off">
+                </div>
+
+                <div class="form-group">
+                    <label for="pro-description">Descrição dos seus Serviços & Experiência</label>
+                    <textarea id="pro-description" placeholder="Descreva brevemente suas qualificações, serviços que oferece, prazos e sua forma de trabalho..." required maxlength="250"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="pro-password">Senha de Acesso</label>
+                    <input type="password" id="pro-password" placeholder="Crie uma senha de acesso para sua segurança" required autocomplete="new-password">
+                </div>
+
+                <div class="form-group">
+                    <label>Escolha o seu Avatar Emoji</label>
+                    <div class="emoji-picker-container" id="pro-emoji-picker">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+
+                <button type="submit" class="gateway-submit-btn pro-gradient">
+                    <span>Concluir Cadastro de Prestador</span>
+                    <i data-lucide="check-circle"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- C. Client Registration Form -->
+        <div class="registration-form-card hidden" id="form-client-card">
+            <button class="back-to-welcome-btn" id="btn-back-cli" title="Voltar">
+                <i data-lucide="arrow-left"></i>
+            </button>
+            <div class="form-header">
+                <h2>Cadastro de Contratante (Cliente)</h2>
+                <p>Crie seu perfil de cliente para postar suas necessidades de contratação e entrar em contato com freelancers.</p>
+            </div>
+            <form id="register-cli-form" class="gateway-form">
+                <div class="form-group">
+                    <label for="cli-name">Nome Completo</label>
+                    <input type="text" id="cli-name" placeholder="Ex: Juliana Santos" required autocomplete="off">
+                </div>
+
+                <div class="form-row-split">
+                    <div class="form-group">
+                        <label for="cli-business">Nome da Empresa ou Atuação</label>
+                        <input type="text" id="cli-business" placeholder="Ex: Freelancer Contratante, Loja de Doces, StartUp" required autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label for="cli-contact">WhatsApp / Contato</label>
+                        <input type="text" id="cli-contact" placeholder="Ex: (11) 99999-9999" required autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="cli-ra">CNPJ ou CPF (Opcional)</label>
+                    <input type="text" id="cli-ra" placeholder="Ex: 12.345.678/0001-90" required autocomplete="off">
+                </div>
+
+                <div class="form-group">
+                    <label for="cli-password">Senha de Acesso</label>
+                    <input type="password" id="cli-password" placeholder="Crie uma senha de acesso para sua segurança" required autocomplete="new-password">
+                </div>
+
+                <div class="form-group">
+                    <label>Escolha o seu Avatar Emoji</label>
+                    <div class="emoji-picker-container" id="cli-emoji-picker">
+                        <!-- Populated dynamically by JS -->
+                    </div>
+                </div>
+
+                <button type="submit" class="gateway-submit-btn cli-gradient">
+                    <span>Concluir Cadastro de Contratante</span>
+                    <i data-lucide="check-circle"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- D. Session Login Form -->
+        <div class="registration-form-card hidden" id="form-login-card">
+            <div class="form-header">
+                <div class="user-avatar profile-avatar" id="login-user-avatar" style="width: 76px; height: 76px; margin: 0 auto 1rem auto; font-size: 2.5rem; background: var(--wa-bg-input); display: flex; align-items: center; justify-content: center; border-radius: 50%; box-shadow: var(--shadow-wa); transition: var(--transition-bounce);">
+                    <span>🤫</span>
+                </div>
+                <h2 id="login-welcome-title">Bem-vindo de volta!</h2>
+                <p id="login-welcome-subtitle">Insira sua senha para desbloquear o chat.</p>
+            </div>
+            <form id="session-login-form" class="gateway-form">
+                <div class="form-group">
+                    <label for="login-password">Senha de Acesso</label>
+                    <input type="password" id="login-password" placeholder="Digite sua senha de acesso" required autocomplete="current-password">
+                </div>
+                
+                <button type="submit" class="gateway-submit-btn pro-gradient" id="btn-login-submit" style="background: linear-gradient(135deg, var(--wa-green) 0%, #00d2ff 100%);">
+                    <span>Desbloquear Chat</span>
+                    <i data-lucide="unlock"></i>
+                </button>
+                
+                <div style="text-align: center; margin-top: 1rem;">
+                    <a href="#" id="link-register-new" style="font-size: 0.8rem; color: var(--wa-text-link); text-decoration: none; font-weight: 500;">Cadastrar novo perfil / Usar outra conta</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==========================================================================
+       WHATSAPP WEB MAIN CHAT INTERFACE
+       ========================================================================== -->
+    <div class="app-layout hidden" id="main-chat-layout">
+        <!-- 1. LEFT SIDEBAR PANEL (CHAT LISTS) -->
+        <aside class="sidebar-panel" id="sidebar-panel">
+            <!-- Sidebar Header -->
+            <header class="sidebar-header">
+                <div class="user-profile">
+                    <div class="user-avatar profile-avatar" id="sidebar-user-avatar">
+                        <span>🤫</span>
+                    </div>
+                    <div class="user-info">
+                        <h3 id="sidebar-user-name">Carregando Perfil...</h3>
+                        <p id="sidebar-user-role">Profissional</p>
+                    </div>
+                </div>
+                
+                <div class="header-actions">
+                    <button id="sidebar-theme-btn" class="icon-action-btn" title="Alternar Tema Claro/Escuro">
+                        <i data-lucide="sun"></i>
+                    </button>
+                    <button id="sidebar-dashboard-btn" class="icon-action-btn" title="Painel Comercial & Prazos">
+                        <i data-lucide="layout-dashboard"></i>
+                    </button>
+                    <button id="sidebar-stats-btn" class="icon-action-btn" title="Estatísticas do Mural">
+                        <i data-lucide="bar-chart-3"></i>
+                    </button>
+                    <button id="sidebar-sound-btn" class="icon-action-btn" title="Alternar Sons">
+                        <i data-lucide="volume-2" id="global-sound-icon"></i>
+                    </button>
+                    <button id="sidebar-logout-btn" class="icon-action-btn" title="Sair da Conta">
+                        <i data-lucide="log-out"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Search Area -->
+            <div class="sidebar-search-area">
+                <div class="search-input-wrapper">
+                    <i data-lucide="search" class="search-icon"></i>
+                    <input type="text" id="global-search" placeholder="Pesquisar serviços ou tags..." autocomplete="off">
+                    <button id="clear-global-search" class="clear-search-btn" title="Limpar busca">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Chats List (Categories) -->
+            <div class="chats-list" id="chats-list-container">
+                <!-- Mural Geral (All) -->
+                <div class="chat-item active" data-category="all" id="chat-item-all">
+                    <div class="chat-avatar cat-all">
+                        <i data-lucide="briefcase"></i>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>💼 Mural Geral</h4>
+                            <span class="chat-time" id="chat-time-all">agora</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-all">Carregando mural...</p>
+                            <span class="unread-badge" id="badge-all">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tecnologia & TI -->
+                <div class="chat-item" data-category="tecnologia" id="chat-item-tecnologia">
+                    <div class="chat-avatar cat-tecnologia">
+                        <span>💻</span>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>Desenvolvimento & TI</h4>
+                            <span class="chat-time" id="chat-time-tecnologia">--:--</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-tecnologia">Sem comunicados.</p>
+                            <span class="unread-badge" id="badge-tecnologia">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Design & Arte -->
+                <div class="chat-item" data-category="design" id="chat-item-design">
+                    <div class="chat-avatar cat-design">
+                        <span>🎨</span>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>Design & Multimídia</h4>
+                            <span class="chat-time" id="chat-time-design">--:--</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-design">Sem comunicados.</p>
+                            <span class="unread-badge" id="badge-design">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Assistência & Reformas -->
+                <div class="chat-item" data-category="assistencia" id="chat-item-assistencia">
+                    <div class="chat-avatar cat-assistencia">
+                        <span>🔧</span>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>Assistência & Reparos</h4>
+                            <span class="chat-time" id="chat-time-assistencia">--:--</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-assistencia">Sem comunicados.</p>
+                            <span class="unread-badge" id="badge-assistencia">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Aulas & Consultoria -->
+                <div class="chat-item" data-category="aulas" id="chat-item-aulas">
+                    <div class="chat-avatar cat-aulas">
+                        <span>📚</span>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>Aulas & Consultoria</h4>
+                            <span class="chat-time" id="chat-time-aulas">--:--</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-aulas">Sem comunicados.</p>
+                            <span class="unread-badge" id="badge-aulas">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Redação & Tradução -->
+                <div class="chat-item" data-category="redacao" id="chat-item-redacao">
+                    <div class="chat-avatar cat-redacao">
+                        <span>✍️</span>
+                    </div>
+                    <div class="chat-details">
+                        <div class="chat-title-row">
+                            <h4>Redação & Marketing</h4>
+                            <span class="chat-time" id="chat-time-redacao">--:--</span>
+                        </div>
+                        <div class="chat-preview-row">
+                            <p class="last-msg-preview" id="preview-redacao">Sem comunicados.</p>
+                            <span class="unread-badge" id="badge-redacao">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 2. MAIN CHAT WINDOW -->
+        <main class="chat-window-panel" id="chat-window-panel">
+            <!-- Chat Window Header -->
+            <header class="chat-window-header">
+                <!-- Mobile Back Button -->
+                <button class="mobile-back-btn" id="mobile-back-btn" title="Voltar para conversas">
+                    <i data-lucide="arrow-left"></i>
+                </button>
+
+                <div class="active-chat-avatar" id="active-chat-avatar">
+                    <i data-lucide="briefcase"></i>
+                </div>
+                
+                <div class="active-chat-info">
+                    <h3 id="active-chat-title">💼 Mural Geral</h3>
+                    <p id="active-chat-status">240 profissionais online compartilhando propostas e serviços</p>
+                </div>
+
+                <div class="chat-header-actions">
+                    <button class="icon-action-btn" id="chat-search-btn" title="Pesquisar nesta conversa">
+                        <i data-lucide="search"></i>
+                    </button>
+                    <button class="icon-action-btn" id="chat-info-btn" title="Estatísticas e Informações">
+                        <i data-lucide="info"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Academic Portal Overlay Section (Lock Screen / Student Portal Overlay) -->
+            <div class="academic-portal-overlay hidden" id="academic-portal-overlay">
+                <!-- Header Title -->
+                <div class="academic-portal-header">
+                    <div class="academic-welcome-badge">FINANÇAS, PROPOSTAS & PRAZOS</div>
+                    <h2>Painel de Controle & Performance do Freelancer</h2>
+                    <p>Acompanhe suas metas de faturamento, propostas comerciais e prazos de entregas de projetos em tempo real.</p>
+                </div>
+
+                <!-- Three Main Sections Grid -->
+                <div class="academic-portal-grid">
+                    
+                    <!-- Section A: CNPJ/CPF Synchronization and fiscal connection -->
+                    <div class="academic-portal-card card-sync">
+                        <div class="card-academic-header">
+                            <i data-lucide="credit-card" class="card-academic-icon"></i>
+                            <h3>Integração e Emissão Fiscal</h3>
+                        </div>
+                        <p class="academic-card-desc">Conecte sua conta do MEI, CNPJ ou CPF para habilitar o monitoramento de faturamento e emissão de notas fiscais automáticas.</p>
+                        
+                        <!-- Sync Form -->
+                        <div id="sync-form-container">
+                            <div class="form-group" style="margin-bottom: 0.85rem;">
+                                <label style="font-size: 0.7rem; font-weight: 700; color: var(--wa-text-secondary);">CNPJ OU CPF DO PRESTADOR</label>
+                                <input type="text" id="academic-ra-input" placeholder="Ex: 12.345.678/0001-90" style="width: 100%; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); padding: 0.55rem; border-radius: 6px; color: white;" autocomplete="off">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 1rem;">
+                                <label style="font-size: 0.7rem; font-weight: 700; color: var(--wa-text-secondary);">SENHA DO PORTAL TRIBUTÁRIO (MEI)</label>
+                                <input type="password" id="academic-ra-password" placeholder="Digite sua senha de emissão" style="width: 100%; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); padding: 0.55rem; border-radius: 6px; color: white;">
+                            </div>
+                            <button type="button" class="gateway-submit-btn pro-gradient" id="btn-academic-sync" style="padding: 0.6rem; border-radius: 6px; font-size: 0.82rem; margin: 0; background: linear-gradient(135deg, var(--wa-green) 0%, #00d2ff 100%); color: #0c1317; border: none; width: 100%; font-weight: 700; cursor: pointer; transition: transform 0.2s;">
+                                <span>Conectar Carteira Fiscal</span>
+                                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+                            </button>
+                        </div>
+                        
+                        <!-- Connected Banner Status -->
+                        <div id="sync-success-status" class="hidden" style="text-align: center; padding: 1rem; background: rgba(99, 102, 241, 0.08); border: 1px solid var(--wa-green); border-radius: 8px; width: 100%;">
+                            <div style="font-size: 1.8rem; margin-bottom: 0.25rem;">💳</div>
+                            <h4 style="color: var(--wa-green); font-weight: 700; font-size: 0.88rem;">CARTEIRA CONECTADA</h4>
+                            <p style="font-size: 0.72rem; color: var(--wa-text-secondary); margin-top: 0.2rem; line-height: 1.3;" id="connected-ra-text">CNPJ: 12.345.678/0001-90</p>
+                            <button type="button" id="btn-academic-disconnect" style="background: none; border: none; color: #ef4444; font-size: 0.72rem; text-decoration: underline; margin-top: 0.5rem; cursor: pointer;">Desconectar Integração</button>
+                        </div>
+                    </div>
+
+                    <!-- Section B: Performance Indicators -->
+                    <div class="academic-portal-card card-platforms">
+                        <div class="card-academic-header">
+                            <i data-lucide="trending-up" class="card-academic-icon" style="color: #ec4899;"></i>
+                            <h3>Indicadores & Metas Mensais</h3>
+                        </div>
+                        
+                        <!-- Platform CMSP / Faturamento -->
+                        <div class="platform-academic-node">
+                            <div class="platform-academic-title">
+                                <span>Faturamento Mensal (Meta: R$ 5.000)</span>
+                                <span class="platform-badge desconectado" id="badge-cmsp">Desconectado</span>
+                            </div>
+                            <div class="platform-bar-wrapper">
+                                <div class="platform-bar-fill fill-cmsp" id="fill-cmsp" style="width: 0%;"></div>
+                            </div>
+                            <div class="platform-academic-meta" id="meta-cmsp">Faturado: R$ 0,00 (0%)</div>
+                        </div>
+
+                        <!-- Platform Khan Academy / Horas -->
+                        <div class="platform-academic-node">
+                            <div class="platform-academic-title">
+                                <span>Horas de Trabalho (Meta: 150h)</span>
+                                <span class="platform-badge desconectado" id="badge-khan">Desconectado</span>
+                            </div>
+                            <div class="platform-bar-wrapper">
+                                <div class="platform-bar-fill fill-khan" id="fill-khan" style="width: 0%;"></div>
+                            </div>
+                            <div class="platform-academic-meta" id="meta-khan">Horas logadas: --h (0%)</div>
+                        </div>
+
+                        <!-- Platform Redação SP / Avaliação -->
+                        <div class="platform-academic-node">
+                            <div class="platform-academic-title">
+                                <span>Avaliação Média dos Clientes</span>
+                                <span class="platform-badge desconectado" id="badge-redacao">Desconectado</span>
+                            </div>
+                            <div class="platform-bar-wrapper">
+                                <div class="platform-bar-fill fill-redacao" id="fill-redacao" style="width: 0%;"></div>
+                            </div>
+                            <div class="platform-academic-meta" id="meta-redacao">Média geral: -- / 10.0 (0 avaliações)</div>
+                        </div>
+
+                        <!-- Platform Alura / Propostas -->
+                        <div class="platform-academic-node">
+                            <div class="platform-academic-title">
+                                <span>Taxa de Propostas Concluídas</span>
+                                <span class="platform-badge desconectado" id="badge-alura">Desconectado</span>
+                            </div>
+                            <div class="platform-bar-wrapper">
+                                <div class="platform-bar-fill fill-alura" id="fill-alura" style="width: 0%;"></div>
+                            </div>
+                            <div class="platform-academic-meta" id="meta-alura">Taxa de sucesso: --% (0/0 entregues)</div>
+                        </div>
+                    </div>
+
+                    <!-- Section C: School Calendar -->
+                    <div class="academic-portal-card card-calendar" style="grid-column: span 2;">
+                        <div class="card-academic-header">
+                            <i data-lucide="calendar" class="card-academic-icon" style="color: #3b82f6;"></i>
+                            <h3>Calendário de Prazos & Reuniões</h3>
+                        </div>
+                        <p class="academic-card-desc">Monitore os prazos de entrega de projetos contratados, reuniões de briefing com clientes e datas de pagamentos agendados.</p>
+                        
+                        <!-- Dynamic Calendar letivo -->
+                        <div class="school-calendar-box">
+                            <div class="calendar-month-header">
+                                <button type="button" class="calendar-month-btn" id="btn-prev-month"><i data-lucide="chevron-left"></i></button>
+                                <span class="calendar-month-title">Maio de 2026</span>
+                                <button type="button" class="calendar-month-btn" id="btn-next-month"><i data-lucide="chevron-right"></i></button>
+                            </div>
+                            <div class="calendar-weekdays-grid">
+                                <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+                            </div>
+                            <div class="calendar-days-grid" id="school-calendar-days">
+                                <!-- Populated dynamically by JS -->
+                            </div>
+                        </div>
+                        <div class="calendar-legend">
+                            <div class="legend-item"><span class="legend-color exam"></span> Entrega de Projetos</div>
+                            <div class="legend-item"><span class="legend-color event"></span> Reuniões / Briefings</div>
+                            <div class="legend-item"><span class="legend-color holiday"></span> Faturamentos / Feriados</div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Inline chat search field (revealed by search action) -->
+            <div class="chat-search-bar hidden" id="chat-search-bar">
+                <i data-lucide="search" class="inline-search-icon"></i>
+                <input type="text" id="chat-search-input" placeholder="Pesquisar anúncios ou habilidades..." autocomplete="off">
+                <button class="close-chat-search" id="close-chat-search">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <!-- Messages Stream Area -->
+            <div class="chat-messages-container" id="chat-messages-container">
+                <!-- Doodles pattern background is styled in CSS -->
+                
+                <!-- Typing Indicator Simulator -->
+                <div class="typing-indicator-wrapper hidden" id="typing-indicator">
+                    <div class="typing-avatar">💻</div>
+                    <div class="typing-bubble">
+                        <span class="typing-author">Mariana (TI)</span>
+                        <div class="typing-dots">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div class="chat-empty-state hidden" id="chat-empty-state">
+                    <div class="empty-icon"><i data-lucide="briefcase"></i></div>
+                    <h3>Sem propostas por enquanto...</h3>
+                    <p>Ninguém anunciou nesta categoria profissional hoje. Anuncie seus serviços ou crie uma demanda na barra de mensagens abaixo!</p>
+                </div>
+
+                <!-- Messages will be injected dynamically here -->
+            </div>
+
+            <!-- Bottom Chat Input Bar -->
+            <footer class="chat-input-bar">
+                <!-- Emoji Selector Button (Type of service icon) -->
+                <button class="input-action-btn" id="input-emoji-btn" title="Definir Ícone do Anúncio">
+                    <span id="input-active-emoji">💼</span>
+                </button>
+
+                <!-- Gradient/Attachment Style Picker Button -->
+                <button class="input-action-btn" id="input-style-btn" title="Destacar seu Anúncio (Premium)">
+                    <i data-lucide="palette"></i>
+                </button>
+
+                <!-- Message Input -->
+                <div class="chat-input-wrapper">
+                    <textarea id="chat-message-input" placeholder="Anuncie seu serviço ou faça um pedido... use #tags e indique formas de contato!" rows="1" maxlength="280"></textarea>
+                    <span class="chat-char-counter" id="chat-char-counter">0/280</span>
+                </div>
+
+                <!-- Send Button -->
+                <button class="send-message-btn" id="send-message-btn" title="Publicar Anúncio">
+                    <i data-lucide="send"></i>
+                </button>
+
+                <!-- FLOATING POPOVER: EMOJI CATEGORY SELECTOR -->
+                <div class="input-popover hidden" id="emoji-picker-popover">
+                    <div class="popover-header">Ícone Comercial do Anúncio</div>
+                    <div class="emoji-grid" id="emoji-picker-grid">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- FLOATING POPOVER: GRADIENT STYLES SELECTOR -->
+                <div class="input-popover hidden" id="style-picker-popover">
+                    <div class="popover-header">Borda de Destaque Comercial (Premium)</div>
+                    <div class="gradient-grid" id="style-picker-grid">
+                        <!-- Populated by JS -->
+                    </div>
+                    <div class="popover-footer">
+                        <span>Anúncios com borda gradiente ganham maior visibilidade visual no chat!</span>
+                    </div>
+                </div>
+            </footer>
+        </main>
+
+        <!-- 3. RIGHT SIDEBAR PANEL (DETAILS & COMMENTS) -->
+        <aside class="right-info-panel collapsed" id="right-info-panel">
+            <header class="right-panel-header">
+                <button class="close-right-panel-btn" id="close-right-panel-btn" title="Fechar painel">
+                    <i data-lucide="x"></i>
+                </button>
+                <h3 id="right-panel-title">Dados do Anúncio</h3>
+            </header>
+
+            <div class="right-panel-content" id="right-panel-content">
+                <!-- DYNAMIC CONTENT (EITHER STATS OR COMMENTS DRAWER WILL BE INJECTED HERE) -->
+            </div>
+        </aside>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- JavaScript Application Entry -->
+    <script src="app.js"></script>
+</body>
+</html>
